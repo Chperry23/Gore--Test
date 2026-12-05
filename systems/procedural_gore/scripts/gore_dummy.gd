@@ -636,13 +636,18 @@ func apply_shot(
 	)
 	if blood:
 		blood.start_bleeding(_bleed_anchor())
+		# Damage, the wound clip, and the bone mark already ran. A repeated
+		# contact in the same neighborhood keeps the pool and the wound, and
+		# does not stack a second spray. A sever still emits above this.
+		var emitted := true
 		if not severed:
-			blood.spawn_impact(hit_position, hit_normal, direction, applied_damage, false)
+			emitted = blood.spawn_impact(hit_position, hit_normal, direction, applied_damage, false)
 		blood.spawn_pool_below(hit_position)
-		if world_surface:
-			blood.spawn_world_splat(hit_position, hit_normal, _rng.randf_range(0.3, 0.6), direction)
-		else:
-			blood.spawn_back_spray(hit_position, direction)
+		if emitted:
+			if world_surface:
+				blood.spawn_world_splat(hit_position, hit_normal, _rng.randf_range(0.3, 0.6), direction)
+			else:
+				blood.spawn_back_spray(hit_position, direction)
 	if not world_surface and not severed and wound_enabled and blood:
 		blood.add_bullet_wound(
 			skeleton,
