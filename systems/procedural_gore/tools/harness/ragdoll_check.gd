@@ -131,7 +131,7 @@ func _physics_process(_delta: float) -> void:
 			custom_started = true
 			_run_weapon_mode()
 		return
-	if mode == "neck" or mode == "cap" or mode == "attach" or mode == "torso" or mode == "pieces" or mode == "parts" or mode == "parts_view" or mode == "outside" or mode == "rack" or mode == "gun" or mode == "weapons" or mode == "standoff" or mode == "wall" or mode == "joints" or mode == "impulse" or mode == "reaction" 	or mode == "ai" or mode == "rig" or mode == "fpbody" or mode == "bake" or mode == "sheet" or mode == "movie" or mode == "blood-presentation":
+	if mode == "neck" or mode == "cap" or mode == "attach" or mode == "torso" or mode == "pieces" or mode == "parts" or mode == "parts_view" or mode == "outside" or mode == "rack" or mode == "gun" or mode == "weapons" or mode == "standoff" or mode == "wall" or mode == "joints" or mode == "impulse" or mode == "reaction" 	or mode == "ai" or mode == "rig" or mode == "fpbody" or mode == "bake" or mode == "sheet" or mode == "movie" or mode == "blood-presentation" or mode == "read":
 		if frame >= 3 and not custom_started:
 			custom_started = true
 			_run_weapon_mode()
@@ -468,6 +468,8 @@ func _run_weapon_mode() -> void:
 		).new()
 		add_child(blood_probe)
 		failed = not await blood_probe.run(self)
+	elif mode == "read":
+		failed = not (await _probe_read())
 	else:
 		failed = not (await _check_weapons())
 	get_tree().quit(1 if failed else 0)
@@ -733,14 +735,20 @@ func _check_weapons() -> bool:
 				if blast_body != null:
 					blast_distance = blast_body.global_position.distance_to(dummy.global_position)
 			print("  grenade blast_distance=%.2f" % blast_distance)
+			var grenade_ragdoll := bool(dummy.call("is_ragdoll_active"))
 			var max_body_speed := 0.0
 			var pushed_bodies: Dictionary = dummy.get("_physical_bones")
 			for key in pushed_bodies.keys():
 				var body := pushed_bodies[key] as RigidBody3D
 				if body != null and is_instance_valid(body):
 					max_body_speed = maxf(max_body_speed, body.linear_velocity.length())
-			print("  grenade push max_body_speed=%.3f" % max_body_speed)
-			if max_body_speed < 0.25:
+			print(
+				"  grenade push max_body_speed=%.3f ragdoll=%s"
+				% [max_body_speed, str(grenade_ragdoll)]
+			)
+			# A blast hits the closest region once. A hit that leaves him
+			# standing has no ragdoll to push. A hit that drops him still has to.
+			if grenade_ragdoll and max_body_speed < 0.25:
 				ok = false
 				print("  FAIL: the grenade blast did not push the ragdoll")
 			var grenade_thump := bool(arsenal.call("get_active_gun").has_thump())
@@ -2228,6 +2236,133 @@ func _probe_attach() -> bool:
 ## `check cap` gates the three mechanisms the neck artifact plan names: no meat
 ## core above the sever plane, a dish sized from the real cut loop, and a gib
 ## that does not carry the collar below the plane.
+## Four stills of the read: a standing rifle wound, one shotgun impact, one
+## capped arm, and a kill that has dropped the body. The burst is not in this
+## set. A normal shot does not call it.
+func _probe_read() -> bool:
+	var body := dummy as GoreDummy
+	if body == null or room == null:
+		print("READ FAILED: no dummy")
+		return false
+	var controller := room.get_node_or_null("GoreAi")
+	if controller != null:
+		controller.set_physics_process(false)
+	var media := "/cursor/stores/bc-d604ef8f-a744-4182-89c0-383455bf2841/media"
+	DirAccess.make_dir_recursive_absolute(media)
+	room.call("reset_lab")
+	await _wait_physics_frames(4)
+	body.seed_run(20261202)
+	body.apply_shot(
+		_sheet_bone(&"Spine1"), Vector3(0, 0, 1), Vector3(0, 0, -1),
+		40.0, 7.4, &"torso", &"Spine1", false
+	)
+	await _wait_physics_frames(4)
+	print(
+		"READ rifle health=%.0f ragdoll=%s gibs=%d"
+		% [body.get_total_health(), str(body.is_ragdoll_active()), _sheet_gib_count()]
+	)
+	await _read_shot(media, "gore-rifle.png", _sheet_bone(&"Spine1"), Vector3(0.85, 0.28, 1.35))
+	room.call("reset_lab")
+	await _wait_physics_frames(4)
+	body.seed_run(20261202)
+	body.apply_shot(
+		_sheet_bone(&"LeftArm"), Vector3(1, 0, 0), Vector3(1, 0, 0),
+		90.0, 7.4, &"left_arm", &"LeftArm", false
+	)
+	await _wait_physics_frames(20)
+	print(
+		"READ arm health=%.0f ragdoll=%s severed=%s gibs=%d"
+		% [
+			body.get_total_health(), str(body.is_ragdoll_active()),
+			str(body.is_region_severed(&"left_arm")), _sheet_gib_count(),
+		]
+	)
+	await _read_shot(media, "gore-arm-sever.png", _sheet_bone(&"Spine1"), Vector3(1.15, 0.35, 1.55))
+	room.call("reset_lab")
+	await _wait_physics_frames(4)
+	body.seed_run(20261202)
+	body.apply_shot(
+		_sheet_bone(&"Head"), Vector3(0, 1, 0), Vector3(0, -0.15, -1).normalized(),
+		90.0, 7.4, &"head", &"Head", false
+	)
+	await _wait_physics_frames(18)
+	print(
+		"READ head health=%.0f dead=%s ragdoll=%s gibs=%d"
+		% [
+			body.get_total_health(), str(bool(body.get("_dead"))),
+			str(body.is_ragdoll_active()), _sheet_gib_count(),
+		]
+	)
+	# Frame the neck on the body. The flying head is the disc; hide it for
+	# this still so the capped stump is the subject.
+	var neck := _sheet_socket(&"head")
+	var head_gib := _sheet_region_gib_node(&"head")
+	if head_gib != null:
+		head_gib.visible = false
+	await _read_shot(media, "gore-head-kill.png", neck, Vector3(0.55, 0.22, 0.95))
+	if head_gib != null:
+		head_gib.visible = true
+	room.call("reset_lab")
+	await _wait_physics_frames(4)
+	body.seed_run(20261202)
+	for _shot_index in 5:
+		body.apply_shot(
+			_sheet_bone(&"Spine1"), Vector3(0, 0, 1), Vector3(0, 0, -1),
+			40.0, 7.4, &"torso", &"Spine1", false
+		)
+	await _wait_physics_frames(28)
+	print(
+		"READ torso health=%.0f dead=%s ragdoll=%s severed=%s gibs=%d"
+		% [
+			body.get_total_health(), str(bool(body.get("_dead"))),
+			str(body.is_ragdoll_active()), str(body.is_region_severed(&"torso")),
+			_sheet_gib_count(),
+		]
+	)
+	await _read_shot(media, "gore-torso-kill.png", _sheet_body_center(), Vector3(2.2, 1.5, 2.8))
+	print("READ_STILLS_DONE")
+	return true
+
+
+func _read_shotgun(media: String) -> void:
+	var body := dummy as GoreDummy
+	var player := room.get("player") as Node3D
+	var arsenal = room.get("arsenal")
+	if player == null or arsenal == null or body == null:
+		return
+	room.call("equip_weapon", 1)
+	await _wait_physics_frames(2)
+	player.set_physics_process(false)
+	player.set_process(false)
+	player.global_position = Vector3(0.0, 0.95, 4.2)
+	player.rotation = Vector3.ZERO
+	var player_cam := player.get("camera") as Camera3D
+	if player_cam == null:
+		return
+	# Abdomen, not the sternum: at 4.2 m the pump's spread reaches the neck.
+	player_cam.rotation.x = -0.12
+	player_cam.make_current()
+	await _wait_physics_frames(2)
+	seed(20261202)
+	arsenal.call("try_fire")
+	await _wait_physics_frames(6)
+	cam.make_current()
+	print(
+		"READ shotgun health=%.0f ragdoll=%s gibs=%d"
+		% [body.get_total_health(), str(body.is_ragdoll_active()), _sheet_gib_count()]
+	)
+	await _read_shot(media, "gore-shotgun.png", _sheet_body_center(), Vector3(1.7, 0.85, 2.5))
+	player.global_position = Vector3(0.0, 0.95, 8.0)
+	room.call("equip_weapon", 0)
+
+
+func _read_shot(directory: String, file_name: String, target: Vector3, offset: Vector3) -> void:
+	cam.global_position = target + offset
+	cam.look_at(target, Vector3.UP)
+	cam.make_current()
+	await _save_in(directory, file_name)
+
+
 ## One boot, one review sheet. A scripted timeline (alive, rifle hit, shotgun
 ## pattern, head sever, arm sever, burst, frag throw/blast, settled) shot from
 ## a fixed view table: a 3/4 wide, a close-up on the wound or socket, and an
@@ -3103,8 +3238,8 @@ func _probe_model() -> bool:
 
 
 ## `check reaction` gates the wound-before-ragdoll rule: a non-lethal hit
-## leaves the target standing with its injured clip playing, and a cut starts
-## the ragdoll within two frames.
+## leaves the target standing on the idle clip with a flinch on Spine1, and a
+## head cut starts the ragdoll within two frames.
 func _check_reaction() -> bool:
 	var body: GoreDummy = room.get("dummy")
 	if body == null:
@@ -3113,6 +3248,11 @@ func _check_reaction() -> bool:
 	room.call("reset_lab")
 	await _wait_physics_frames(3)
 	var before := float(body.call("get_total_health"))
+	var skeleton := body.get("skeleton") as Skeleton3D
+	var spine_idx := skeleton.find_bone("Spine1") if skeleton != null else -1
+	var before_rot := Quaternion.IDENTITY
+	if skeleton != null and spine_idx >= 0:
+		before_rot = skeleton.get_bone_pose_rotation(spine_idx)
 	var spine: Vector3 = body.call("physical_bone_position", &"Spine1")
 	body.call(
 		"apply_shot", spine, Vector3.FORWARD, Vector3.BACK, 20.0, 2.0,
@@ -3120,11 +3260,16 @@ func _check_reaction() -> bool:
 	)
 	await _wait_physics_frames(3)
 	var standing := not bool(body.call("is_ragdoll_active"))
-	var injured := _playing_clip(body, &"guard/injured_walk")
+	var idle_clip: StringName = body.get("idle_animation")
+	var idle := _idle_held(body, idle_clip)
+	var bent := false
+	if skeleton != null and spine_idx >= 0:
+		var after_rot := skeleton.get_bone_pose_rotation(spine_idx)
+		bent = before_rot.inverse().angle_to(after_rot) > deg_to_rad(8.0)
 	var damaged := float(body.call("get_total_health")) < before - 0.01
 	print(
-		"REACTION wound standing=%s injured=%s damaged=%s"
-		% [str(standing), str(injured), str(damaged)]
+		"REACTION wound standing=%s idle=%s bent=%s damaged=%s clip=%s"
+		% [str(standing), str(idle), str(bent), str(damaged), String(idle_clip)]
 	)
 	var head: Vector3 = body.call("physical_bone_position", &"Head")
 	body.call(
@@ -3134,9 +3279,9 @@ func _check_reaction() -> bool:
 	await _wait_physics_frames(2)
 	var down := bool(body.call("is_ragdoll_active"))
 	print("REACTION cut ragdoll=%s" % str(down))
-	var ok := standing and injured and damaged and down
+	var ok := standing and idle and bent and damaged and down
 	if not ok:
-		print("  FAIL: a wound must keep the target standing and a cut must drop it")
+		print("  FAIL: a wound must keep the idle clip with a chest flinch, and a head cut must drop the body")
 	room.call("reset_lab")
 	return ok
 
@@ -3147,6 +3292,17 @@ func _check_reaction() -> bool:
 func _playing_clip(body: GoreDummy, clip: StringName) -> bool:
 	var player := body.get("animation_player") as AnimationPlayer
 	return player != null and player.current_animation == clip
+
+
+## A paused idle reports no current clip. The assignment is the clip that is
+## held, and it must not be advancing.
+func _idle_held(body: GoreDummy, clip: StringName) -> bool:
+	var player := body.get("animation_player") as AnimationPlayer
+	if player == null:
+		return false
+	if player.current_animation == clip and not player.is_playing():
+		return true
+	return player.assigned_animation == clip and not player.is_playing()
 
 
 

@@ -44,7 +44,6 @@ const WET_SKIN_CLEARCOAT_ROUGHNESS := 0.12
 @export_range(0.0, 30.0, 0.01) var idle_pose_seconds: float = 0.0
 ## The clip a wound plays: the target keeps its feet and limps for a moment
 ## before it returns to the idle stance.
-const INJURED_ANIMATION := &"guard/injured_walk"
 @export_range(0.0, 3.0, 0.01) var injured_reaction_seconds: float = 0.8
 
 @export_group("Body regions")
@@ -200,8 +199,20 @@ const PUSH_REFERENCE_IMPULSE := 7.0
 const PUSH_REFERENCE_DAMAGE := 38.0
 const PUSH_BUDGET_FLOOR := 0.25
 const PUSH_BUDGET_RECOVERY := 1.0
-const SEVER_LAUNCH_MULTIPLIER := 1.6
-const BURST_LAUNCH_MULTIPLIER := 2.2
+const SEVER_LAUNCH_MULTIPLIER := 1.15
+const BURST_LAUNCH_MULTIPLIER := 1.4
+## A standing hit bends the chest or the struck shoulder and lets that bend
+## fall back to the paused idle. A second hit inside the refresh window only
+## rewrites the bend.
+const FLINCH_SECONDS := 0.28
+const FLINCH_REFRESH_SECONDS := 0.15
+const FLINCH_TORSO_DEGREES := 18.0
+const FLINCH_SHOULDER_DEGREES := 12.0
+## A shot whose bone is already gone pushes the stump. The hips take a share
+## of that speed so the body turns over the feet. The intact-bone push keeps
+## its own cap.
+const STUMP_PUSH_SPEED := 1.8
+const STUMP_HIP_SHARE := 0.35
 const BURST_ARTICULATION_SPIN := 0.08
 
 var _settle_config := GoreSettleConfig.new()
@@ -227,10 +238,14 @@ var _settle_config := GoreSettleConfig.new()
 
 @export_group("Gib presentation")
 @export_range(0, 64, 1) var max_active_gibs: int = 48
-@export_range(0, 8, 1) var secondary_chunks_min: int = 4
-@export_range(0, 8, 1) var secondary_chunks_max: int = 7
-@export_range(0, 12, 1) var burst_chunks: int = 8
-@export var lethal_torso_burst: bool = true
+## A normal cut is the skinned limb only. Meat, bone and chips belong to
+## `force_gib_burst` through `spawn_burst_chunks`.
+@export_range(0, 8, 1) var secondary_chunks_min: int = 0
+@export_range(0, 8, 1) var secondary_chunks_max: int = 0
+@export_range(0, 12, 1) var burst_chunks: int = 4
+## A torso shot that crosses the region's health collapses the body. It does
+## not plane-cut the chest. `force_gib_burst` is the explosion.
+@export var lethal_torso_burst: bool = false
 @export var gib_trails_enabled: bool = true
 @export_range(0.0, 1.0, 0.01) var gib_wetness: float = 0.92
 @export_range(0.0, 1.0, 0.01) var gib_cut_wetness: float = 0.95
@@ -346,6 +361,11 @@ var _gib_physics_material: PhysicsMaterial
 var _burst_in_progress := false
 var _burst_triggered := false
 var _injured_left := 0.0
+var _flinch_bone := -1
+var _flinch_base := Quaternion.IDENTITY
+var _flinch_bend := Quaternion.IDENTITY
+var _flinch_direction := Vector3.FORWARD
+var _flinch_region: StringName = &"torso"
 
 func _ready() -> void:
 	_adopt_profile()
@@ -456,8 +476,8 @@ func is_ragdoll_active() -> bool:
 
 
 ## Scripted knockdown: starts the ragdoll without a cut. The room and the
-## harness gates call it where a target is knocked down on purpose; a shot only
-## reaches it through a cut, a kill or a burst.
+## harness gates call it where a target is knocked down on purpose. A shot
+## reaches it on a kill. A living sever stays standing.
 func collapse() -> void:
 	if _ragdoll_active:
 		return
@@ -466,16 +486,70 @@ func collapse() -> void:
 	_start_ragdoll()
 
 
-## A wound: the target keeps its feet and plays the injured clip for
-## `injured_reaction_seconds`, then returns to its standing pose. The AI reads
-## hit_received for its own stagger; this owns the clip.
+## A wound: the target keeps its feet. The paused idle stays the current clip.
+## The chest bends about 18° along the shot, or the struck shoulder about 12°.
+## The bend decays over `FLINCH_SECONDS`, then the idle pose returns. A second
+## hit while more than `FLINCH_REFRESH_SECONDS` remain only refreshes that bend.
 func react_injured() -> void:
-	if _ragdoll_active or animation_player == null:
+	if _ragdoll_active or skeleton == null:
 		return
-	if not animation_player.has_animation(INJURED_ANIMATION):
+	var bone_name := "Spine1"
+	var degrees := FLINCH_TORSO_DEGREES
+	if _flinch_region == &"left_arm":
+		bone_name = "LeftShoulder"
+		degrees = FLINCH_SHOULDER_DEGREES
+	elif _flinch_region == &"right_arm":
+		bone_name = "RightShoulder"
+		degrees = FLINCH_SHOULDER_DEGREES
+	var idx := skeleton.find_bone(bone_name)
+	if idx < 0:
+		idx = skeleton.find_bone("Spine1")
+		degrees = FLINCH_TORSO_DEGREES
+	if idx < 0:
 		return
-	_injured_left = injured_reaction_seconds
-	animation_player.play(INJURED_ANIMATION)
+	var refresh := _flinch_bone == idx and _injured_left > FLINCH_REFRESH_SECONDS
+	if _flinch_bone >= 0 and _flinch_bone != idx:
+		skeleton.set_bone_pose_rotation(_flinch_bone, _flinch_base)
+	if not refresh:
+		# Hold the paused idle. This does not start injured_walk, and a hit
+		# that is already inside the refresh window does not call it again.
+		_pose.idle()
+		_flinch_base = skeleton.get_bone_pose_rotation(idx)
+		_flinch_bone = idx
+	_flinch_bend = _bend_along_shot(idx, _flinch_direction, degrees)
+	_injured_left = FLINCH_SECONDS
+	_apply_flinch(1.0)
+
+
+## Parent-space bend that tips the bone's up axis along the shot.
+func _bend_along_shot(bone_idx: int, direction: Vector3, degrees: float) -> Quaternion:
+	var parent := skeleton.get_bone_parent(bone_idx)
+	var parent_basis := skeleton.global_transform.basis
+	if parent >= 0:
+		parent_basis = (skeleton.global_transform * skeleton.get_bone_global_pose(parent)).basis
+	var local_dir := parent_basis.inverse() * direction
+	if local_dir.length_squared() < 0.000001:
+		local_dir = Vector3.FORWARD
+	local_dir = local_dir.normalized()
+	var axis := Vector3.UP.cross(local_dir)
+	if axis.length_squared() < 0.000001:
+		axis = Vector3.RIGHT
+	return Quaternion(axis.normalized(), deg_to_rad(degrees))
+
+
+func _apply_flinch(weight: float) -> void:
+	if _flinch_bone < 0 or skeleton == null or _ragdoll_active:
+		return
+	var bend := Quaternion.IDENTITY.slerp(_flinch_bend, clampf(weight, 0.0, 1.0))
+	skeleton.set_bone_pose_rotation(_flinch_bone, bend * _flinch_base)
+
+
+## The animation player can write the paused idle after `_process`. Re-apply
+## the bend once that write has finished so the pose holds for the frame.
+func _hold_flinch() -> void:
+	if _injured_left <= 0.0 or _ragdoll_active:
+		return
+	_apply_flinch(clampf(_injured_left / FLINCH_SECONDS, 0.0, 1.0))
 
 func get_region_damage(region: StringName) -> float:
 	return float(_region_damage.get(String(region), 0.0))
@@ -533,7 +607,7 @@ func force_gib_burst() -> void:
 			Vector3.UP,
 			_jitter_direction(outward.normalized(), 0.16),
 			_launch_speed(BURST_LAUNCH_MULTIPLIER) * _rng.randf_range(0.88, 1.12),
-			_rng.randf() > 0.35
+			false
 		)
 	# The torso tears in two at the spine instead of surviving as one hollow
 	# husk: the chest leaves as a big gib and the pelvis stays on the ragdoll.
@@ -610,8 +684,11 @@ func apply_shot(
 	var applied_damage: float = maxf(damage, 0.0) * multiplier
 	_region_damage[String(region)] = get_region_damage(region) + applied_damage
 	_total_health = maxf(0.0, _total_health - applied_damage)
+	# A torso that reaches its health drops the whole body. It is not a plane
+	# cut, and it is not `force_gib_burst`.
 	var should_sever: bool = (
-		get_region_damage(region) >= float(region_health.get(String(region), 100.0))
+		region != &"torso"
+		and get_region_damage(region) >= float(region_health.get(String(region), 100.0))
 	)
 	var was_ragdolled := _ragdoll_active
 	var severed: bool = false
@@ -623,73 +700,63 @@ func apply_shot(
 			direction,
 			_launch_speed(SEVER_LAUNCH_MULTIPLIER, impulse)
 		)
+	var torso_limit := float(region_health.get("torso", 190.0))
+	var torso_crossed := get_region_damage(&"torso") >= torso_limit
+	if torso_crossed:
+		_total_health = 0.0
+	var was_dead := _dead
+	var killing := _total_health <= 0.0 or (region == &"head" and severed)
+	if not _dead and killing:
+		_dead = true
 	_settle.release_lock()
-	# A cut, a kill and a burst put the body down; a wound does not. The hit
-	# that leaves the target standing plays the injured clip, and the ragdoll
-	# starts only through `collapse()`.
-	if severed or _total_health <= 0.0:
+	# A head sever or zero health drops the body. A wound and a living limb
+	# sever keep it standing. The capped limb is the cut.
+	_flinch_direction = direction
+	_flinch_region = region
+	if killing:
 		collapse()
 	else:
 		react_injured()
 	_apply_bullet_push(
 		region, bone_name, hit_position, direction, impulse, applied_damage, not was_ragdolled
 	)
-	# A wound is a short directional puff plus the bone-space mark. A floor
-	# pool and the bleed window belong to a sever or an elimination. One pool
-	# per serious hit: a burst that is about to run already emits its own.
-	var torso_limit := float(region_health.get("torso", 190.0))
-	var torso_crossed := get_region_damage(&"torso") >= torso_limit
-	var health_after := 0.0 if torso_crossed else _total_health
-	var becomes_dead := (
-		not _dead and (health_after <= 0.0 or (region == &"head" and severed))
-	)
-	var will_burst := (
-		becomes_dead
-		and lethal_torso_burst
-		and region == &"torso"
-		and health_after <= 0.0
-		and not _burst_triggered
-	)
-	var serious := severed or becomes_dead
+	# A body hit is a short directional puff plus the bone-space mark. A floor
+	# pool and the bleed window belong to a sever. A landing lays its own pool.
+	# A kill that does not cut the body drops it without a pool.
 	if blood:
 		if not severed:
 			blood.spawn_directional_puff(hit_position, hit_normal, direction, applied_damage)
-		if serious:
+		if severed:
 			blood.start_bleeding(_bleed_anchor())
-			if not will_burst:
-				blood.spawn_pool_below(hit_position)
+			blood.spawn_pool_below(hit_position, true)
+			var stump_bone := StringName(
+				String(stump_attachment_bones.get(String(region), "Spine2"))
+			)
+			blood.follow_stump_pulses(
+				Callable(self, "physical_bone_position").bind(stump_bone), direction
+			)
 		if world_surface:
 			blood.spawn_world_splat(hit_position, hit_normal, _rng.randf_range(0.3, 0.6), direction)
-	if not world_surface and not severed and wound_enabled and blood:
+	if not world_surface and wound_enabled and blood:
+		var wound_bone := bone_name
+		if severed:
+			wound_bone = StringName(String(stump_attachment_bones.get(String(region), String(bone_name))))
 		blood.add_bullet_wound(
 			skeleton,
 			Callable(self, "_current_bone_pose"),
 			hit_position,
 			hit_normal,
 			region,
-			bone_name,
+			wound_bone,
 			wound_radius,
 			max_bullet_wounds
 		)
-	if get_region_damage(&"torso") >= float(region_health.get("torso", 190.0)):
-		_total_health = 0.0
-	var was_dead := _dead
-	if not _dead and (_total_health <= 0.0 or region == &"head" and severed):
-		_dead = true
 	if not was_dead:
 		hit_received.emit(
 			region, applied_damage, get_region_damage(region), _total_health, severed
 		)
 	if not was_dead and _dead:
 		target_eliminated.emit()
-	if (
-		not was_dead
-		and lethal_torso_burst
-		and region == &"torso"
-		and _total_health <= 0.0
-		and not _burst_triggered
-	):
-		force_gib_burst()
 	return {
 		"region": region,
 		"damage": applied_damage,
@@ -718,6 +785,7 @@ func reset_dummy() -> void:
 	_burst_in_progress = false
 	_burst_triggered = false
 	_injured_left = 0.0
+	_flinch_bone = -1
 	_push_budget = 1.0
 	_pending_pushes.clear()
 	mesh_instance.mesh = _original_mesh
@@ -1084,6 +1152,12 @@ func _apply_bullet_push(
 ) -> void:
 	if not _ragdoll_active or _physical_bones.is_empty():
 		return
+	# The struck bone was freed by this shot's sever. Push the stump, not the
+	# spine the missing bone used to fall through to. A bone that is still
+	# there keeps the capped formula below.
+	if is_region_severed(region):
+		_queue_stump_push(region, direction)
+		return
 	var lead: GoreBone = _physical_bones.get(String(bone_name))
 	if lead == null:
 		lead = _physical_bones.get(String(sever_root_bones.get(String(region), "")))
@@ -1119,6 +1193,31 @@ func _apply_bullet_push(
 		}
 	)
 
+func _queue_stump_push(region: StringName, direction: Vector3) -> void:
+	var stump_name := String(stump_attachment_bones.get(String(region), ""))
+	var stump: GoreBone = _physical_bones.get(stump_name)
+	if stump == null or not is_instance_valid(stump):
+		stump = _physical_bones.get(String(torso_segment()[0]))
+	if stump == null or not is_instance_valid(stump):
+		return
+	var hips: GoreBone = _physical_bones.get(_root_bone_name())
+	var push_direction := (
+		direction.normalized() + Vector3.UP * maxf(push_up_bias, 0.0)
+	).normalized()
+	_pending_pushes.append(
+		{
+			"lead": stump.get_instance_id(),
+			"hips": hips.get_instance_id() if hips != null and is_instance_valid(hips) else 0,
+			"direction": push_direction,
+			"speed": STUMP_PUSH_SPEED,
+			"offset": Vector3.ZERO,
+			"share": STUMP_HIP_SHARE,
+			"region": region,
+			"stump_push": true,
+		}
+	)
+
+
 func _jitter_direction(direction: Vector3, amount: float) -> Vector3:
 	if direction.length_squared() <= 0.000001:
 		return direction
@@ -1148,9 +1247,19 @@ func _apply_push_now(payload: Dictionary) -> void:
 	var speed: float = payload.get("speed", 0.0)
 	if speed <= 0.0 or direction.length_squared() <= 0.0:
 		return
+	var lead := instance_from_id(int(payload.get("lead", 0))) as GoreBone
+	if bool(payload.get("stump_push", false)):
+		var stump_dir := direction.normalized()
+		if lead != null and is_instance_valid(lead):
+			lead.sleeping = false
+			lead.apply_central_impulse(stump_dir * speed * lead.mass)
+		var hips := instance_from_id(int(payload.get("hips", 0))) as GoreBone
+		if hips != null and is_instance_valid(hips) and hips != lead:
+			hips.sleeping = false
+			hips.apply_central_impulse(stump_dir * speed * STUMP_HIP_SHARE * hips.mass)
+		return
 	var share: float = payload.get("share", 0.0)
 	var offset: Vector3 = payload.get("offset", Vector3.ZERO)
-	var lead := instance_from_id(int(payload.get("lead", 0))) as GoreBone
 	var launch_dir := _jitter_direction(direction, 0.11)
 	var launch_speed := speed * _rng.randf_range(0.9, 1.1)
 	for entry in _physical_bones.values():
@@ -1201,7 +1310,7 @@ func _sever_region(
 	hit_normal: Vector3,
 	direction: Vector3,
 	launch_speed: float,
-	with_secondary: bool = true
+	with_secondary: bool = false
 ) -> bool:
 	var root_name := String(sever_root_bones.get(String(region), ""))
 	var root_idx := skeleton.find_bone(root_name)
@@ -1317,7 +1426,6 @@ func _sever_region(
 			sever_axis,
 			cap_radius * 1.25
 		)
-		blood.apply_body_overlay(mesh_instance)
 	_free_severed_physical_bones(bone_set)
 	var cut_velocity := direction * 1.7
 	if blood:
@@ -1368,10 +1476,14 @@ func _process(delta: float) -> void:
 		# capsules from the animated pose is what makes a shot land on the
 		# body the player sees instead of on where it stood.
 		_ragdoll_builder.refresh_hitbox(_hitbox)
-	if _injured_left > 0.0:
+	if _injured_left > 0.0 and not _ragdoll_active:
 		_injured_left -= delta
 		if _injured_left <= 0.0:
+			_flinch_bone = -1
 			_pose.idle()
+		else:
+			_apply_flinch(clampf(_injured_left / FLINCH_SECONDS, 0.0, 1.0))
+			call_deferred("_hold_flinch")
 
 func _bleed_anchor() -> Node3D:
 	var hips: GoreBone = _physical_bones.get(_root_bone_name())
@@ -1389,6 +1501,7 @@ func _apply_gib_landing(position: Vector3, normal: Vector3, size: float, effect_
 	if effect_stamp != _effect_stamp or blood == null:
 		return
 	blood.spawn_landing_splat(position, normal, size)
+	blood.spawn_pool_below(position)
 
 func _on_gib_trail(position: Vector3, normal: Vector3, size: float, effect_stamp: int) -> void:
 	call_deferred("_apply_gib_trail", position, normal, size, effect_stamp)

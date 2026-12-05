@@ -124,6 +124,28 @@ func extract(
 				mesh_xform * (_bone_pose_delta(dominant[vi], pose_cache) * vertices[vi])
 			)
 
+		# An ownership cut only splits a surface that carries the limb. A surface
+		# with none of that weight, such as the head, stays whole. The splitter
+		# drops a surface that produced no gib triangles, which would take the
+		# head off with the arm.
+		if ownership:
+			var carries_limb := false
+			for bone_idx in dominant:
+				if bone_set.has(bone_idx):
+					carries_limb = true
+					break
+			if not carries_limb:
+				var kept_flags := (
+					Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if bones_per_vertex == 8 else 0
+				)
+				body_mesh.add_surface_from_arrays(
+					Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, kept_flags
+				)
+				body_mesh.surface_set_material(
+					body_mesh.get_surface_count() - 1,
+					mesh_instance.mesh.surface_get_material(surface_idx)
+				)
+				continue
 		# A neck cut crosses the shirt collar as well as the neck skin. A surface
 		# with no sever-bone weight whose lowest point is more than 0.12 m below
 		# the cut is clothing, so it stays whole on the body. A surface that

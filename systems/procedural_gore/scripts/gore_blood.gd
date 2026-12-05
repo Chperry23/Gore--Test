@@ -45,6 +45,19 @@ const WORLD_LAYER := 1
 @export_range(0.1, 2.0, 0.05) var blood_pool_interval: float = 0.35
 @export_range(0.1, 2.0, 0.01) var blood_pool_size: float = 1.15
 
+## One floor pool and one impact puff share a neighborhood. Lateral distance is
+## measured on the surface, in metres. Separation is along the surface normal,
+## so a step stays its own pool. A wall fails the normal test. A retired decal
+## is dropped from the set and is not revived. Reuse grows a live pool only up
+## to POOL_SCALE_LIMIT times `blood_pool_size`. 0.85 m is one torso landing.
+const POOL_MERGE_RADIUS := 0.85
+const POOL_MERGE_SEPARATION := 0.12
+const POOL_NORMAL_MIN_DOT := 0.85
+const POOL_SCALE_LIMIT := 1.35
+const POOL_GROWTH := 1.06
+## One shotgun's pellets, and shorter than the SMG cadence.
+const IMPACT_CLUSTER_MSEC := 45
+
 var _active_decals: Array[GoreDecal] = []
 var _retiring_decals: Array[GoreDecal] = []
 var _trail_decals: Array[GoreDecal] = []
@@ -55,6 +68,11 @@ var _body_marks: GoreBodyMarks
 var _bleed_anchor: Node3D = null
 var _bleed_time_left: float = 0.0
 var _bleed_accum: float = 0.0
+var _pool_decals: Array[GoreDecal] = []
+var _impact_marks: Array[Dictionary] = []
+## Set only while the pool for a sever is spawned, so that pool is the accent
+## the cap is not allowed to fade.
+var _mark_sever_pool := false
 
 var _rng := RandomNumberGenerator.new()
 var _blood_particle_mesh: SphereMesh
@@ -162,6 +180,11 @@ func spawn_impact(
 ) -> void:
 	if blood_particles_per_hit <= 0:
 		return
+	# A sever always plays. A second wound in the same neighborhood does not
+	# stack another cloud on the one that just read.
+	if not sever_burst and _clustered_impact(position, normal):
+		return
+	_remember_impact(position, normal)
 	var strength := clampf(damage / 35.0, 0.55, 2.5) * (1.5 if sever_burst else 1.0)
 	var spray := _spray_direction(normal, direction)
 	# Three size classes. One uniform bead burst is what read as confetti: every
@@ -258,12 +281,16 @@ func spawn_impact(
 
 
 ## Ordinary hit. One tight cone along the shot, no floor decals. A rifle is
-## one of these; a shotgun pellet is the same puff, so the pattern is the count.
+## one of these. Pellets inside the neighborhood and the cluster window share
+## that one puff, so a shotgun reads as one impact.
 func spawn_directional_puff(
 	position: Vector3, normal: Vector3, direction: Vector3, damage: float
 ) -> void:
 	if blood_particles_per_hit <= 0:
 		return
+	if _clustered_impact(position, normal):
+		return
+	_remember_impact(position, normal)
 	var amount := 8
 	if damage >= 35.0:
 		amount = 11
@@ -326,8 +353,10 @@ func spawn_cut_puff(position: Vector3, normal: Vector3, direction: Vector3) -> v
 ## A sever is a bigger burst plus a short, translucent mist.
 func spawn_sever_effect(position: Vector3, normal: Vector3, direction: Vector3) -> void:
 	spawn_impact(position, normal, direction, 90.0, true)
-	# The stump keeps feeding the pool while the body bleeds.
-	spawn_pool_below(position)
+	# The stump keeps feeding the pool while the body bleeds. That pool is the
+	# sever accent: later splats may fill the cap, and they retire each other
+	# instead of this one.
+	spawn_pool_below(position, true)
 	# Four pulses over ~0.8 s: three over 0.44 s read as a single squirt.
 	# `blood_particles_per_hit = 0` means no droplets anywhere, including the
 	# stump, so the toggle cannot hide half of the same effect.
@@ -368,6 +397,24 @@ func spawn_sever_effect(position: Vector3, normal: Vector3, direction: Vector3) 
 ## A burst at the new gib's starting position.
 func spawn_gib_burst(position: Vector3, direction: Vector3) -> void:
 	spawn_impact(position, Vector3.UP, direction, 45.0, true, false)
+
+
+## Four pulses over the 0.81 s window. Each one samples the stump at fire
+## time, so the spray stays on the body instead of the world point of the cut.
+func follow_stump_pulses(stump_position: Callable, direction: Vector3) -> void:
+	if blood_particles_per_hit <= 0 or not is_inside_tree():
+		return
+	var stamp := _effect_stamp
+	var spray := _spray_direction(Vector3.UP, direction)
+	for pulse in 4:
+		var timer := get_tree().create_timer(float(pulse) * 0.27)
+		timer.timeout.connect(_emit_followed_pulse.bind(stump_position, spray, stamp))
+
+
+func _emit_followed_pulse(stump_position: Callable, spray: Vector3, stamp: int) -> void:
+	if not is_inside_tree() or stamp != _effect_stamp or not stump_position.is_valid():
+		return
+	_emit_arterial_pulse(stump_position.call(), spray, stamp)
 
 
 func _emit_arterial_pulse(position: Vector3, spray: Vector3, stamp: int) -> void:
@@ -526,14 +573,140 @@ func _ray_down(origin: Vector3, depth: float) -> Dictionary:
 	)
 
 
-## Spawn a pool under a world-space point. Used by the first impact and by the
-## bleeding tick under the hips.
-func spawn_pool_below(position: Vector3) -> void:
+func _surface_normal(normal: Vector3) -> Vector3:
+	if normal.length_squared() < 0.0001:
+		return Vector3.UP
+	return normal.normalized()
+
+
+## True when a live pool already covers this surface point. Grows that pool
+## toward the scale cap. Retired and fading decals are dropped, not revived.
+func _reuse_nearby_pool(position: Vector3, normal: Vector3) -> bool:
+	normal = _surface_normal(normal)
+	var cap := blood_pool_size * POOL_SCALE_LIMIT
+	var kept: Array[GoreDecal] = []
+	var reused := false
+	for decal in _pool_decals:
+		if not is_instance_valid(decal) or decal.is_queued_for_deletion() or decal.is_retiring():
+			continue
+		kept.append(decal)
+		if reused:
+			continue
+		var pool_normal := decal.global_transform.basis.z
+		if decal.has_meta(&"pool_normal"):
+			pool_normal = decal.get_meta(&"pool_normal")
+		pool_normal = _surface_normal(pool_normal)
+		if pool_normal.dot(normal) < POOL_NORMAL_MIN_DOT:
+			continue
+		var delta := decal.global_position - position
+		var along := delta.dot(normal)
+		if absf(along) > POOL_MERGE_SEPARATION:
+			continue
+		var lateral := delta - normal * along
+		if lateral.length() > POOL_MERGE_RADIUS:
+			continue
+		var sx := decal.scale.x
+		var sy := decal.scale.y
+		if sx < cap:
+			sx = minf(sx * POOL_GROWTH, cap)
+		if sy < cap:
+			sy = minf(sy * POOL_GROWTH, cap)
+		if sx > decal.scale.x or sy > decal.scale.y:
+			decal.scale = Vector3(sx, sy, decal.scale.z)
+		if _mark_sever_pool:
+			_mark_sever_accent(decal)
+		reused = true
+	_pool_decals = kept
+	return reused
+
+
+## Same RandomNumberGenerator draws as the pool branch of `_spawn_decal`, in order.
+func _consume_pool_draw() -> void:
+	_rng.randf()
+	_rng.randf_range(0.0, 100.0)
+	_rng.randf_range(0.34, 0.48)
+	_rng.randi_range(3, 6)
+	_rng.randf_range(0.05, 0.2)
+	_rng.randf_range(0.0, 0.2)
+	_rng.randf_range(-180.0, 180.0)
+	_rng.randf_range(0.72, 1.15)
+
+
+func _remember_pool(decal: GoreDecal, normal: Vector3) -> void:
+	if decal == null or decal.is_retiring():
+		return
+	decal.set_meta(&"pool_normal", _surface_normal(normal))
+	if _mark_sever_pool:
+		_mark_sever_accent(decal)
+	_pool_decals.append(decal)
+
+
+func _mark_sever_accent(decal: GoreDecal) -> void:
+	if decal == null or decal.is_retiring():
+		return
+	decal.set_meta(&"sever_accent", true)
+
+
+func _is_sever_accent(decal: GoreDecal) -> bool:
+	return (
+		is_instance_valid(decal)
+		and decal.has_meta(&"sever_accent")
+		and bool(decal.get_meta(&"sever_accent"))
+		and not decal.is_retiring()
+	)
+
+
+func _clustered_impact(position: Vector3, normal: Vector3) -> bool:
+	normal = _surface_normal(normal)
+	var now := Time.get_ticks_msec()
+	var kept: Array[Dictionary] = []
+	var hit := false
+	for mark in _impact_marks:
+		if now - int(mark["msec"]) > IMPACT_CLUSTER_MSEC:
+			continue
+		kept.append(mark)
+		if hit:
+			continue
+		var mark_normal: Vector3 = mark["normal"]
+		if mark_normal.dot(normal) < POOL_NORMAL_MIN_DOT:
+			continue
+		var delta: Vector3 = position - mark["position"]
+		var along := delta.dot(normal)
+		if absf(along) > POOL_MERGE_SEPARATION:
+			continue
+		if (delta - normal * along).length() > POOL_MERGE_RADIUS:
+			continue
+		hit = true
+	_impact_marks = kept
+	return hit
+
+
+func _remember_impact(position: Vector3, normal: Vector3) -> void:
+	_impact_marks.append({
+		"position": position,
+		"normal": _surface_normal(normal),
+		"msec": Time.get_ticks_msec(),
+	})
+
+
+## Spawn a pool under a world-space point. `sever_accent` marks the pool a
+## sever owns, so the decal cap retires the splats around it instead.
+func spawn_pool_below(position: Vector3, sever_accent: bool = false) -> void:
 	var hit := _ray_down(position, 4.0)
 	if hit.is_empty():
 		return
 	var normal: Vector3 = hit["normal"]
+	if sever_accent:
+		_mark_sever_pool = true
+	if _reuse_nearby_pool(hit["position"], normal):
+		# The duplicate pool is gone, but the draws it would have taken stay
+		# consumed so a later splat in this shot does not move.
+		_rng.randf_range(0.7, 1.1)
+		_consume_pool_draw()
+		_mark_sever_pool = false
+		return
 	_spawn_decal(hit["position"], normal, _rng.randf_range(0.7, 1.1), Vector3.ZERO, true)
+	_mark_sever_pool = false
 
 
 ## Blood that escaped the body and hit a nearby wall/floor behind it. This is
@@ -624,6 +797,9 @@ func active_decal_count() -> int:
 ## Retiring decals fade out; only the newest 64 are kept so a burst's trail churn
 ## cannot leave an unbounded fading layer.
 func _retire(decal: GoreDecal) -> void:
+	if _is_sever_accent(decal):
+		return
+	_pool_decals.erase(decal)
 	if is_instance_valid(decal) and not decal.is_retiring():
 		decal.retire()
 		_retiring_decals.append(decal)
@@ -652,6 +828,10 @@ func _spawn_bleed_pool() -> void:
 	# Only pool on a surface below the body, never up a wall.
 	if normal.dot(Vector3.UP) < 0.55:
 		return
+	if _reuse_nearby_pool(hit["position"], normal):
+		_rng.randf_range(0.55, 1.05)
+		_consume_pool_draw()
+		return
 	_spawn_decal(
 		hit["position"], normal, blood_pool_size * _rng.randf_range(0.55, 1.05), Vector3.ZERO, true
 	)
@@ -662,6 +842,9 @@ func _spawn_bleed_pool() -> void:
 func reset_effects() -> void:
 	stop_bleeding()
 	_effect_stamp += 1
+	_pool_decals.clear()
+	_impact_marks.clear()
+	_mark_sever_pool = false
 	for child in get_children():
 		child.free()
 	_active_decals.clear()
@@ -865,14 +1048,35 @@ func _spawn_decal(
 		return decal
 	_active_decals.append(decal)
 	_prune_decals()
-	# The active set is capped. The oldest decal starts its fade when the next
-	# spawn would exceed the cap; while it fades it is tracked separately.
-	while _active_decals.size() > max_blood_decals:
-		_retire(_active_decals.pop_front())
+	# Mark a sever pool before the cap runs, so this spawn cannot fade it.
+	if pool:
+		_remember_pool(decal, normal)
+	# The active set is capped. The oldest ordinary decal fades. A sever pool
+	# stays: the cap retires the splats around it instead.
+	_evict_to_cap()
 	return decal
 
 
+## Drop the oldest ordinary splat until the active set fits. A sever accent is
+## skipped, and if nothing else can go the set is allowed to hold it.
+func _evict_to_cap() -> void:
+	while _active_decals.size() > max_blood_decals:
+		var victim_index := -1
+		for i in _active_decals.size():
+			var candidate := _active_decals[i]
+			if _is_sever_accent(candidate):
+				continue
+			victim_index = i
+			break
+		if victim_index < 0:
+			break
+		var victim := _active_decals[victim_index]
+		_active_decals.remove_at(victim_index)
+		_retire(victim)
+
+
 func _on_decal_finished(decal: GoreDecal) -> void:
+	_pool_decals.erase(decal)
 	_active_decals.erase(decal)
 	_retiring_decals.erase(decal)
 	_trail_decals.erase(decal)

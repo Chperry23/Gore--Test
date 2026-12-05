@@ -117,6 +117,10 @@ func spawn_secondary_chunks(
 	cut_frame: Dictionary = {},
 	cover_radius: float = 0.0
 ) -> void:
+	# A normal cut sets the secondary budget to zero. Meat, the hard bone and
+	# the chips are the burst, not this cut.
+	if _target.secondary_chunks_max <= 0:
+		return
 	var minimum := mini(_target.secondary_chunks_min, _target.secondary_chunks_max)
 	var maximum := maxi(_target.secondary_chunks_min, _target.secondary_chunks_max)
 	var count := _rng.randi_range(minimum, maximum)
@@ -374,10 +378,13 @@ func _spawn(
 	var limb := String(options.get("kind", "")) == "limb"
 	# A wound chunk is already measured from the cut, so moving it onto the
 	# torso ring would only throw it away from the opening it belongs to.
+	# A hero limb, including an arm, starts at the cut centroid. The ring is
+	# for filler that would be born inside the chest.
 	if (
-		not bool(options.get("wound", false))
+		not limb
+		and not bool(options.get("wound", false))
 		and region != "head"
-		and (limb or _torso_point_clearance(centroid) < 0.12)
+		and _torso_point_clearance(centroid) < 0.12
 	):
 		spawn_center = _separated_spawn_origin(centroid, direction)
 	var gib := GoreGib.new()
@@ -459,17 +466,19 @@ func _spawn(
 		_target.debris_root.add_child(gib)
 	else:
 		_target.add_child(gib)
-	# Every piece enters the world at a fresh orientation instead of all
-	# long bones and skulls pointing the same way; the body and its visual mesh
-	# rotate together so the first render already shows the new pose.
-	var spawn_basis := Basis.from_euler(
-		Vector3(
-			_pose_rng.randf_range(-PI, PI),
-			_pose_rng.randf_range(-PI, PI),
-			_pose_rng.randf_range(-PI, PI)
+	# A severed limb keeps the cut's orientation and leaves along the shot.
+	# A chunk still gets a fresh basis so the burst pieces do not all match.
+	if limb:
+		gib.global_transform = Transform3D(Basis.IDENTITY, spawn_center)
+	else:
+		var spawn_basis := Basis.from_euler(
+			Vector3(
+				_pose_rng.randf_range(-PI, PI),
+				_pose_rng.randf_range(-PI, PI),
+				_pose_rng.randf_range(-PI, PI)
+			)
 		)
-	)
-	gib.global_transform = Transform3D(spawn_basis, spawn_center)
+		gib.global_transform = Transform3D(spawn_basis, spawn_center)
 	var mass_override := float(options.get("mass", 0.0))
 	if mass_override > 0.0:
 		# Region mass is the single tuned presentation mass for a large gib,
@@ -484,25 +493,38 @@ func _spawn(
 		gib.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 		var center_of_mass: Vector3 = options.get("center_of_mass", Vector3.ZERO)
 		gib.center_of_mass = center_of_mass
-	# The cut supplies the dominant direction; a bounded cone of jitter and a
-	# speed spread make each launch a different throw instead of the same arc.
-	var launch_dir := direction.normalized()
-	if launch_dir.length_squared() > 0.000001:
-		launch_dir = (
-			launch_dir
-			+ Vector3(
-				_rng.randf_range(-0.12, 0.12),
-				_rng.randf_range(-0.03, 0.10),
-				_rng.randf_range(-0.12, 0.12)
-			)
-		).normalized()
-	gib.linear_velocity = (
-		launch_dir * launch_speed * _rng.randf_range(0.92, 1.08)
-		+ Vector3.UP * _rng.randf_range(0.4, 1.2)
-	)
-	gib.angular_velocity = Vector3(
-		_rng.randf_range(-5.5, 5.5), _rng.randf_range(-5.5, 5.5), _rng.randf_range(-5.5, 5.5)
-	)
+	# A limb leaves along the shot: no pop-up, about ±1.2 rad/s. A chunk keeps
+	# a wider cone and about ±2.5 rad/s.
+	if limb:
+		var limb_dir := direction
+		if limb_dir.length_squared() > 0.000001:
+			limb_dir = limb_dir.normalized()
+		else:
+			limb_dir = Vector3.FORWARD
+		gib.linear_velocity = limb_dir * launch_speed
+		gib.angular_velocity = Vector3(
+			_rng.randf_range(-1.2, 1.2),
+			_rng.randf_range(-1.2, 1.2),
+			_rng.randf_range(-1.2, 1.2)
+		)
+	else:
+		var launch_dir := direction.normalized()
+		if launch_dir.length_squared() > 0.000001:
+			launch_dir = (
+				launch_dir
+				+ Vector3(
+					_rng.randf_range(-0.12, 0.12),
+					_rng.randf_range(-0.03, 0.10),
+					_rng.randf_range(-0.12, 0.12)
+				)
+			).normalized()
+		gib.linear_velocity = (
+			launch_dir * launch_speed * _rng.randf_range(0.92, 1.08)
+			+ Vector3.UP * _rng.randf_range(0.4, 1.2)
+		)
+		gib.angular_velocity = Vector3(
+			_rng.randf_range(-2.5, 2.5), _rng.randf_range(-2.5, 2.5), _rng.randf_range(-2.5, 2.5)
+		)
 	_budget.limit = _target.max_active_gibs
 	_budget.track(gib, String(options.get("kind", "")) == "limb")
 	if bool(options.get("emit_burst", false)) and _target.blood:
