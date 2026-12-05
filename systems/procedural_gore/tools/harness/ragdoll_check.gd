@@ -2309,9 +2309,26 @@ func _probe_tanky() -> bool:
 	var fired := 0
 	var step := 0
 	# One MAC-10 cadence: a round every few physics frames, not every captured frame.
+	# Walk the burst across the shirt so the bites do not stack into one hole.
+	var spots: Array[Vector3] = [
+		Vector3(-0.09, 0.12, 0.04),
+		Vector3(0.00, 0.16, 0.04),
+		Vector3(0.09, 0.12, 0.04),
+		Vector3(-0.11, 0.04, 0.04),
+		Vector3(0.02, 0.05, 0.04),
+		Vector3(0.11, 0.03, 0.04),
+		Vector3(-0.07, -0.06, 0.04),
+		Vector3(0.04, -0.07, 0.04),
+		Vector3(0.10, -0.04, 0.04),
+		Vector3(-0.04, 0.20, 0.03),
+		Vector3(0.07, -0.13, 0.03),
+		Vector3(-0.12, -0.01, 0.04),
+	]
 	while fired < 22 and step < 160:
-		_film_focus = _sheet_bone(&"Spine1")
-		if step % 4 == 0 and _tanky_spray(_film_focus + Vector3(0.0, -0.08, 0.0)):
+		var chest := _sheet_bone(&"Spine1")
+		_film_focus = chest
+		var spot: Vector3 = spots[fired % spots.size()]
+		if step % 4 == 0 and _tanky_spray(chest + spot):
 			fired += 1
 		await _film_frames(1)
 		step += 1
@@ -2324,13 +2341,20 @@ func _probe_tanky() -> bool:
 	for region in ["head", "left_arm", "right_arm", "left_leg", "right_leg"]:
 		if body.is_region_severed(StringName(region)):
 			severed_names.append(region)
+	var wound_n := 0
+	var wound_list: Variant = body.get("_wounds")
+	if wound_list is Array:
+		wound_n = (wound_list as Array).size()
 	print(
-		"TANKY frames=%d fired=%d health=%.0f dead=%s severed=%s gibs=%d heart=%s video=%s"
+		"TANKY frames=%d fired=%d health=%.0f dead=%s severed=%s gibs=%d bites=%d heart=%s video=%s"
 		% [
 			_film_index, fired, body.get_total_health(), str(bool(body.get("_dead"))),
-			",".join(severed_names), _sheet_gib_count(), str(heart_visible), str(encoded),
+			",".join(severed_names), _sheet_gib_count(), wound_n, str(heart_visible), str(encoded),
 		]
 	)
+	if wound_n < 8:
+		print("TANKY FAILED: the shirt did not keep enough openings")
+		return false
 	if severed_names.size() > 0 or bool(body.get("_dead")) or heart_visible:
 		print("TANKY FAILED: spray severed, killed, or showed an organ")
 		return false

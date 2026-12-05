@@ -1740,6 +1740,7 @@ func _garment_shell_material() -> ShaderMaterial:
 		return null
 	var copy := fallback.duplicate() as ShaderMaterial
 	copy.set_shader_parameter("wound_count", 0)
+	copy.set_shader_parameter("spray_count", 0)
 	_shell_cloth_material = copy
 	return copy
 
@@ -1767,7 +1768,12 @@ func _stamp_shirt_wound(
 		return
 	if seat_organs:
 		_stump_geometry.hide_core_for_bone("Spine2")
-	if _wounds.size() >= 2:
+	# Current keeps two holes. A tanky spray keeps a set of shell bites and
+	# does not seat the organs in any of them.
+	var cap := 2
+	if not seat_organs:
+		cap = 16
+	if _wounds.size() >= cap:
 		if seat_organs:
 			_stump_geometry.reveal_organs_at(hit_position, hit_normal)
 		return
@@ -1781,6 +1787,8 @@ func _stamp_shirt_wound(
 		return
 	var bound: Dictionary = _geometry.bind_wound(bone_idx, hit_position, hit_normal)
 	bound["center"] = _geometry.nearest_surface_bind(bone_idx, hit_position)
+	if not seat_organs and _shell_bite_near(bound["center"]):
+		return
 	if seat_organs:
 		_stump_geometry.reveal_organs_at(
 			_geometry.surface_world(bone_idx, bound["center"]), hit_normal
@@ -1800,6 +1808,15 @@ func _stamp_shirt_wound(
 	_apply_wound_uniforms()
 
 
+## A second round on the same tear does not spend another bite slot.
+func _shell_bite_near(center: Vector3) -> bool:
+	for wound in _wounds:
+		var existing: Vector3 = wound["center"]
+		if existing.distance_to(center) < 0.035:
+			return true
+	return false
+
+
 func _apply_wound_uniforms() -> void:
 	if mesh_instance == null:
 		return
@@ -1814,15 +1831,21 @@ func _apply_wound_uniforms() -> void:
 			var mat := mesh_instance.mesh.surface_get_material(surface) as ShaderMaterial
 			if mat != null and mat.shader == garment:
 				mats.append(mat)
+	var shell_only := gore_style == &"tanky"
+	var bite_radii := Vector3(0.042, 0.048, 0.024)
 	for mat in mats:
-		var radii := lining_radii if mat == _lining_material else garment_radii
-		mat.set_shader_parameter("wound_count", _wounds.size())
+		var lining := mat == _lining_material
+		var radii := lining_radii if lining else garment_radii
+		# Tanky bites stay on the shirt. The lining stays closed, so each tear
+		# shows the red under-layer instead of a window through the body.
+		var shown := 0 if shell_only else _wounds.size()
+		mat.set_shader_parameter("wound_count", shown)
 		for i in 2:
 			var center := Vector3.ZERO
 			var side := Vector3(1.0, 0.0, 0.0)
 			var up := Vector3(0.0, 1.0, 0.0)
 			var forward := Vector3(0.0, 0.0, 1.0)
-			if i < _wounds.size():
+			if i < shown:
 				var wound: Dictionary = _wounds[i]
 				center = wound["center"]
 				side = wound["side"]
@@ -1833,6 +1856,26 @@ func _apply_wound_uniforms() -> void:
 			mat.set_shader_parameter(prefix + "side", side / radii.x)
 			mat.set_shader_parameter(prefix + "up", up / radii.y)
 			mat.set_shader_parameter(prefix + "forward", forward / radii.z)
+		if lining:
+			continue
+		var bites := _wounds.size() if shell_only else 0
+		mat.set_shader_parameter("spray_count", bites)
+		for i in 16:
+			var center := Vector3(0.0, -20.0, 0.0)
+			var side := Vector3(1.0, 0.0, 0.0)
+			var up := Vector3(0.0, 1.0, 0.0)
+			var forward := Vector3(0.0, 0.0, 1.0)
+			if i < bites:
+				var wound: Dictionary = _wounds[i]
+				center = wound["center"]
+				side = wound["side"]
+				up = wound["up"]
+				forward = wound["forward"]
+			var bite := "bite%d_" % i
+			mat.set_shader_parameter(bite + "center", center)
+			mat.set_shader_parameter(bite + "side", side / bite_radii.x)
+			mat.set_shader_parameter(bite + "up", up / bite_radii.y)
+			mat.set_shader_parameter(bite + "forward", forward / bite_radii.z)
 
 func _sever_region(
 	region: StringName,
