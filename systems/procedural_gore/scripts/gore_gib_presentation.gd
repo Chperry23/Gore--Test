@@ -109,6 +109,62 @@ func spawn_chunk(
 	)
 
 
+## One piece of the outer shell. The material is the shirt or the skin, not meat.
+func spawn_shell_scrap(
+	origin: Vector3,
+	direction: Vector3,
+	launch_speed: float,
+	material: Material
+) -> void:
+	var shot := direction
+	if shot.length_squared() < 0.000001:
+		shot = Vector3.UP
+	shot = shot.normalized()
+	var side := Vector3(
+		_rng.randf_range(-0.25, 0.25),
+		_rng.randf_range(0.02, 0.2),
+		_rng.randf_range(-0.25, 0.25)
+	)
+	var built: Dictionary = _builder.build_chunk(_rng)
+	# A palm-sized scrap of cloth, larger than the meat pebble this mesh is built as.
+	var shell_scale := 2.6
+	var source: Mesh = built["mesh"]
+	var arrays: Array = source.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var uvs := PackedVector2Array()
+	uvs.resize(verts.size())
+	for i in verts.size():
+		verts[i] = verts[i] * shell_scale
+		# A patch of the gray shirt, not the whole body atlas.
+		uvs[i] = Vector2(0.50, 0.72) + Vector2(
+			_rng.randf_range(-0.015, 0.015), _rng.randf_range(-0.015, 0.015)
+		)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var points: PackedVector3Array = built["points"]
+	var scaled := PackedVector3Array()
+	scaled.resize(points.size())
+	for i in points.size():
+		scaled[i] = points[i] * shell_scale
+	# No trail: the bleed is the opening, not a floor smear from every scrap.
+	_spawn(
+		mesh,
+		origin + side * 0.03,
+		scaled,
+		(shot + side).normalized(),
+		launch_speed * _rng.randf_range(0.85, 1.1),
+		{
+			"material": material,
+			"overlay": false,
+			"kind": "shell",
+			"wound": true,
+			"trail": false,
+		}
+	)
+
+
 ## Debris that grows with repeated hits. `chunks` stays small. Bone follows
 ## the meat. The heart and the other insides are seated by the facade, not
 ## launched from this path. A first sever does not call this.

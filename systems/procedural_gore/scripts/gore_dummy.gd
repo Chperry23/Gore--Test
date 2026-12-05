@@ -371,8 +371,10 @@ var _flinch_region: StringName = &"torso"
 var _region_hits: Dictionary = {}
 var _region_hit_frame: Dictionary = {}
 ## Opt-in presentation. `current` is the shipped read the gates measure.
-## `happy_wheels` and `left4dead` change thresholds only after `set_gore_style`.
+## The other styles change thresholds only after `set_gore_style`.
 var gore_style: StringName = &"current"
+## Shirt/skin copy for tanky scraps. Wound count stays 0 so a scrap is solid.
+var _shell_cloth_material: ShaderMaterial
 ## Negative leaves the ragdoll builder on its shipped constants.
 var style_joint_bias := -1.0
 var style_joint_softness := -1.0
@@ -767,8 +769,20 @@ func apply_shot(
 			)
 		if world_surface:
 			blood.spawn_world_splat(hit_position, hit_normal, _rng.randf_range(0.3, 0.6), direction)
-	if region == &"torso" and not world_surface:
-		_stamp_shirt_wound(hit_position, hit_normal, bone_name)
+	if not world_surface and region != &"head":
+		# Tanky opens the shell only. The seated organs stay hidden.
+		if gore_style == &"tanky":
+			if not severed:
+				_stamp_shirt_wound(hit_position, hit_normal, bone_name, false)
+		elif region == &"torso":
+			_stamp_shirt_wound(hit_position, hit_normal, bone_name)
+	if gore_style == &"tanky" and not world_surface and not severed:
+		_rip_outer_shell(region, hit_position, hit_normal, direction)
+		if blood:
+			var bleed_normal := hit_normal
+			if hit_normal.length_squared() > 0.000001:
+				bleed_normal = (hit_normal.normalized() * 0.45 + Vector3.UP * 0.75).normalized()
+			blood.spawn_impact(hit_position, bleed_normal, bleed_normal, 42.0, false, false)
 	if not world_surface and wound_enabled and blood:
 		var wound_bone := bone_name
 		if severed:
@@ -827,7 +841,7 @@ func _spawn_progressive_debris(
 	direction: Vector3,
 	applied_damage: float
 ) -> void:
-	if _gib_presentation == null or gore_style == &"left4dead":
+	if _gib_presentation == null or gore_style == &"left4dead" or gore_style == &"tanky":
 		return
 	var hits := _note_region_hit(region)
 	if hits <= 1:
@@ -855,7 +869,7 @@ func _spawn_progressive_debris(
 
 
 ## The lab and the harness both call this. The shipped style restores the
-## values the gates measure. The other two styles are opt-in.
+## values the gates measure. The other styles are opt-in.
 func set_gore_style(style: StringName) -> String:
 	gore_style = _canon_style(style)
 	_apply_gore_style()
@@ -870,7 +884,7 @@ func get_gore_style() -> StringName:
 
 
 func cycle_gore_style() -> String:
-	var order: Array[StringName] = [&"current", &"happy_wheels", &"left4dead"]
+	var order: Array[StringName] = [&"current", &"happy_wheels", &"left4dead", &"tanky"]
 	var index := order.find(gore_style)
 	if index < 0:
 		index = 0
@@ -883,6 +897,8 @@ func style_label() -> String:
 			return "HAPPY WHEELS"
 		&"left4dead":
 			return "LEFT 4 DEAD"
+		&"tanky":
+			return "TANKY"
 		_:
 			return "CURRENT"
 
@@ -927,6 +943,8 @@ func _canon_style(style: StringName) -> StringName:
 		return &"happy_wheels"
 	if key == "left4dead" or key == "l4d":
 		return &"left4dead"
+	if key == "tanky":
+		return &"tanky"
 	return &"current"
 
 
@@ -958,6 +976,17 @@ func _apply_gore_style() -> void:
 		push_speed = 4.6
 		_flinch_torso_degrees = 32.0
 		_flinch_shoulder_degrees = 20.0
+	elif gore_style == &"tanky":
+		# Above a rifle or MAC-10 spray, so sections stay attached. A close
+		# blast still crosses a limb or the head.
+		_write_health({
+			"head": 640.0,
+			"torso": 1100.0,
+			"left_arm": 270.0,
+			"right_arm": 270.0,
+			"left_leg": 220.0,
+			"right_leg": 220.0,
+		})
 	_reset_health()
 
 
@@ -1643,14 +1672,104 @@ func _chain_hinge_bone(region: StringName) -> String:
 	return ""
 
 
+## Tanky spray. One scrap of the outer shell leaves the opening. Meat, bone,
+## limbs and the seated organs are not spawned from this path.
+func _rip_outer_shell(
+	region: StringName,
+	hit_position: Vector3,
+	hit_normal: Vector3,
+	direction: Vector3
+) -> void:
+	if _gib_presentation == null:
+		return
+	# Off to the side and up, so a scrap stays in view instead of flying into the lens.
+	var out_dir := Vector3.UP
+	if hit_normal.length_squared() > 0.000001:
+		var outward := hit_normal.normalized()
+		var side_axis := outward.cross(Vector3.UP)
+		if side_axis.length_squared() < 0.0001:
+			side_axis = outward.cross(Vector3.RIGHT)
+		side_axis = side_axis.normalized()
+		out_dir = outward * 0.35 + Vector3.UP * 0.85 + side_axis * _rng.randf_range(-0.9, 0.9)
+	if out_dir.length_squared() < 0.000001:
+		out_dir = Vector3.UP
+	out_dir = out_dir.normalized()
+	_gib_presentation.spawn_shell_scrap(
+		hit_position, out_dir, 2.2, _outer_shell_material(region)
+	)
+
+
+## Garment shader for clothed shell, bare skin for the head. A scrap never
+## uses the meat or organ materials.
+func _outer_shell_material(region: StringName) -> Material:
+	if region == &"head":
+		var skin := _bare_skin_material()
+		if skin != null:
+			return skin
+	var cloth := _garment_shell_material()
+	if cloth != null:
+		return cloth
+	var bare := _bare_skin_material()
+	if bare != null:
+		return bare
+	return _gib_skin_material
+
+
+func _garment_shell_material() -> ShaderMaterial:
+	if _shell_cloth_material != null:
+		return _shell_cloth_material
+	if mesh_instance == null or mesh_instance.mesh == null:
+		return null
+	var garment: Shader = preload("res://systems/procedural_gore/shaders/garment_inside.gdshader")
+	var fallback: ShaderMaterial = null
+	for surface in mesh_instance.mesh.get_surface_count():
+		var mat := mesh_instance.mesh.surface_get_material(surface) as ShaderMaterial
+		if mat == null or mat.shader != garment:
+			continue
+		var tex: Texture2D = mat.get_shader_parameter("albedo_tex") as Texture2D
+		var path := ""
+		if tex != null:
+			path = tex.resource_path
+		# The body atlas is the shirt. The head atlas is skin, and a scrap of
+		# it reads as a face.
+		if path.find("Body") >= 0 or fallback == null:
+			fallback = mat
+			if path.find("Body") >= 0:
+				break
+	if fallback == null:
+		return null
+	var copy := fallback.duplicate() as ShaderMaterial
+	copy.set_shader_parameter("wound_count", 0)
+	_shell_cloth_material = copy
+	return copy
+
+
+func _bare_skin_material() -> Material:
+	if mesh_instance == null or mesh_instance.mesh == null:
+		return null
+	for surface in mesh_instance.mesh.get_surface_count():
+		var mat := mesh_instance.mesh.surface_get_material(surface) as StandardMaterial3D
+		if mat != null:
+			return mat
+	return null
+
+
 ## One torso hit, one ellipsoid, in bind space. Past two, the hit stays a
-## sphere mark and does not open another hole.
-func _stamp_shirt_wound(hit_position: Vector3, hit_normal: Vector3, bone_name: StringName) -> void:
+## sphere mark and does not open another hole. `seat_organs` shows the
+## interior cores; a shell-only opening leaves them hidden.
+func _stamp_shirt_wound(
+	hit_position: Vector3,
+	hit_normal: Vector3,
+	bone_name: StringName,
+	seat_organs: bool = true
+) -> void:
 	if _stump_geometry == null:
 		return
-	_stump_geometry.hide_core_for_bone("Spine2")
+	if seat_organs:
+		_stump_geometry.hide_core_for_bone("Spine2")
 	if _wounds.size() >= 2:
-		_stump_geometry.reveal_organs_at(hit_position, hit_normal)
+		if seat_organs:
+			_stump_geometry.reveal_organs_at(hit_position, hit_normal)
 		return
 	var bone := String(bone_name)
 	if bone == "":
@@ -1662,9 +1781,10 @@ func _stamp_shirt_wound(hit_position: Vector3, hit_normal: Vector3, bone_name: S
 		return
 	var bound: Dictionary = _geometry.bind_wound(bone_idx, hit_position, hit_normal)
 	bound["center"] = _geometry.nearest_surface_bind(bone_idx, hit_position)
-	_stump_geometry.reveal_organs_at(
-		_geometry.surface_world(bone_idx, bound["center"]), hit_normal
-	)
+	if seat_organs:
+		_stump_geometry.reveal_organs_at(
+			_geometry.surface_world(bone_idx, bound["center"]), hit_normal
+		)
 	var forward: Vector3 = bound["forward"]
 	var side := forward.cross(Vector3.UP)
 	if side.length_squared() < 0.0001:

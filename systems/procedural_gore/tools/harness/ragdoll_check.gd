@@ -60,6 +60,7 @@ var _film_focus := Vector3.ZERO
 var _film_weighted := false
 var _film_close := false
 var _film_on_organs := false
+var _film_offset := Vector3.ZERO
 var _film_view := Vector3(0.45, 0.18, 0.85)
 
 
@@ -138,7 +139,7 @@ func _physics_process(_delta: float) -> void:
 			custom_started = true
 			_run_weapon_mode()
 		return
-	if mode == "neck" or mode == "cap" or mode == "attach" or mode == "torso" or mode == "pieces" or mode == "parts" or mode == "parts_view" or mode == "outside" or mode == "rack" or mode == "gun" or mode == "weapons" or mode == "standoff" or mode == "wall" or mode == "joints" or mode == "impulse" or mode == "reaction" 	or mode == "ai" or mode == "rig" or mode == "fpbody" or mode == "bake" or mode == "sheet" or mode == "movie" or mode == "blood-presentation" or mode == "read" or mode == "styles":
+	if mode == "neck" or mode == "cap" or mode == "attach" or mode == "torso" or mode == "pieces" or mode == "parts" or mode == "parts_view" or mode == "outside" or mode == "rack" or mode == "gun" or mode == "weapons" or mode == "standoff" or mode == "wall" or mode == "joints" or mode == "impulse" or mode == "reaction" 	or mode == "ai" or mode == "rig" or mode == "fpbody" or mode == "bake" or mode == "sheet" or mode == "movie" or mode == "blood-presentation" or mode == "read" or mode == "styles" or mode == "tanky":
 		if frame >= 3 and not custom_started:
 			custom_started = true
 			_run_weapon_mode()
@@ -479,6 +480,8 @@ func _run_weapon_mode() -> void:
 		failed = not (await _probe_read())
 	elif mode == "styles":
 		failed = not (await _probe_styles())
+	elif mode == "tanky":
+		failed = not (await _probe_tanky())
 	else:
 		failed = not (await _check_weapons())
 	get_tree().quit(1 if failed else 0)
@@ -2269,6 +2272,88 @@ func _probe_styles() -> bool:
 	return true
 
 
+## One MAC-10 spray on the tanky guard: outer scraps and blood, no sever.
+func _probe_tanky() -> bool:
+	var body := dummy as GoreDummy
+	if body == null or room == null:
+		print("TANKY FAILED: no dummy")
+		return false
+	var controller := room.get_node_or_null("GoreAi")
+	if controller != null:
+		controller.set_physics_process(false)
+	var media := "/cursor/stores/bc-d604ef8f-a744-4182-89c0-383455bf2841/media"
+	DirAccess.make_dir_recursive_absolute(media)
+	body.set_gore_style(&"tanky")
+	room.call("reset_lab")
+	await _wait_physics_frames(4)
+	body.seed_run(20261202)
+	_film_dir = "/tmp/gore-style-film/tanky"
+	DirAccess.make_dir_recursive_absolute(_film_dir)
+	var old := DirAccess.open(_film_dir)
+	if old != null:
+		for prior in old.get_files():
+			DirAccess.remove_absolute(_film_dir.path_join(prior))
+	_film_index = 0
+	_film_weighted = true
+	_film_close = false
+	_film_on_organs = false
+	_film_focus = _sheet_bone(&"Spine1")
+	_film_offset = Vector3(0.58, 0.28, 0.72)
+	var player := room.get("player") as Node3D
+	if player != null:
+		player.visible = false
+	room.call("equip_weapon", 3)
+	_film_view = Vector3(0.55, 0.12, 0.95)
+	print("STYLE %s" % body.style_label())
+	await _film_frames(10)
+	var fired := 0
+	var step := 0
+	# One MAC-10 cadence: a round every few physics frames, not every captured frame.
+	while fired < 22 and step < 160:
+		_film_focus = _sheet_bone(&"Spine1")
+		if step % 4 == 0 and _tanky_spray(_film_focus + Vector3(0.0, -0.08, 0.0)):
+			fired += 1
+		await _film_frames(1)
+		step += 1
+	await _film_frames(32)
+	var out := media.path_join("gore-style-tanky.mp4")
+	var encoded := _encode_film(out)
+	var heart := body.find_child("OrganShell_Heart", true, false) as Node3D
+	var heart_visible := heart != null and heart.visible
+	var severed_names: PackedStringArray = []
+	for region in ["head", "left_arm", "right_arm", "left_leg", "right_leg"]:
+		if body.is_region_severed(StringName(region)):
+			severed_names.append(region)
+	print(
+		"TANKY frames=%d fired=%d health=%.0f dead=%s severed=%s gibs=%d heart=%s video=%s"
+		% [
+			_film_index, fired, body.get_total_health(), str(bool(body.get("_dead"))),
+			",".join(severed_names), _sheet_gib_count(), str(heart_visible), str(encoded),
+		]
+	)
+	if severed_names.size() > 0 or bool(body.get("_dead")) or heart_visible:
+		print("TANKY FAILED: spray severed, killed, or showed an organ")
+		return false
+	if _sheet_gib_count() < 4:
+		print("TANKY FAILED: spray did not strip outer scraps")
+		return false
+	return encoded
+
+
+func _tanky_spray(point: Vector3) -> bool:
+	var player := room.get("player") as Node3D
+	var arsenal = room.get("arsenal")
+	if player == null or arsenal == null:
+		return false
+	var view := _film_view.normalized()
+	player.global_position = point + view * 1.7 + Vector3(0.0, 0.15, 0.0)
+	player.look_at(Vector3(point.x, player.global_position.y, point.z), Vector3.UP)
+	var player_cam := player.get("camera") as Camera3D
+	if player_cam != null:
+		player_cam.look_at(point, Vector3.UP)
+	return bool(arsenal.call("try_fire"))
+
+
 func _film_style(body: GoreDummy, media: String, style: StringName, file_name: String) -> bool:
 	body.set_gore_style(style)
 	room.call("reset_lab")
@@ -2285,6 +2370,7 @@ func _film_style(body: GoreDummy, media: String, style: StringName, file_name: S
 	_film_close = false
 	_film_on_organs = false
 	_film_focus = Vector3.ZERO
+	_film_offset = Vector3.ZERO
 	var player := room.get("player") as Node3D
 	if player != null:
 		player.visible = false
@@ -2421,6 +2507,8 @@ func _film_frames(count: int) -> void:
 			if heart != null and is_instance_valid(heart) and heart.visible:
 				focus = heart.global_position
 		var offset := Vector3(1.7, 1.05, 2.1)
+		if _film_offset != Vector3.ZERO:
+			offset = _film_offset
 		if _film_on_organs:
 			offset = _film_view.normalized() * 0.42
 		elif _film_close:
