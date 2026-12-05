@@ -70,6 +70,9 @@ var _bleed_time_left: float = 0.0
 var _bleed_accum: float = 0.0
 var _pool_decals: Array[GoreDecal] = []
 var _impact_marks: Array[Dictionary] = []
+## Set only around the pool spawned by a sever, so that pool is the accent
+## the cap is not allowed to fade.
+var _mark_sever_pool := false
 
 var _rng := RandomNumberGenerator.new()
 var _blood_particle_mesh: SphereMesh
@@ -281,8 +284,12 @@ func spawn_impact(
 ## A sever is a bigger burst plus a short, translucent mist.
 func spawn_sever_effect(position: Vector3, normal: Vector3, direction: Vector3) -> void:
 	spawn_impact(position, normal, direction, 90.0, true)
-	# The stump keeps feeding the pool while the body bleeds.
+	# The stump keeps feeding the pool while the body bleeds. That pool is the
+	# sever accent: later ordinary splats may fill the cap, but they retire
+	# each other instead of this one.
+	_mark_sever_pool = true
 	spawn_pool_below(position)
+	_mark_sever_pool = false
 	# Four pulses over ~0.8 s: three over 0.44 s read as a single squirt.
 	# `blood_particles_per_hit = 0` means no droplets anywhere, including the
 	# stump, so the toggle cannot hide half of the same effect.
@@ -521,6 +528,8 @@ func _reuse_nearby_pool(position: Vector3, normal: Vector3) -> bool:
 			sy = minf(sy * POOL_GROWTH, cap)
 		if sx > decal.scale.x or sy > decal.scale.y:
 			decal.scale = Vector3(sx, sy, decal.scale.z)
+		if _mark_sever_pool:
+			_mark_sever_accent(decal)
 		reused = true
 	_pool_decals = kept
 	return reused
@@ -542,7 +551,24 @@ func _remember_pool(decal: GoreDecal, normal: Vector3) -> void:
 	if decal == null or decal.is_retiring():
 		return
 	decal.set_meta(&"pool_normal", _surface_normal(normal))
+	if _mark_sever_pool:
+		_mark_sever_accent(decal)
 	_pool_decals.append(decal)
+
+
+func _mark_sever_accent(decal: GoreDecal) -> void:
+	if decal == null or decal.is_retiring():
+		return
+	decal.set_meta(&"sever_accent", true)
+
+
+func _is_sever_accent(decal: GoreDecal) -> bool:
+	return (
+		is_instance_valid(decal)
+		and decal.has_meta(&"sever_accent")
+		and bool(decal.get_meta(&"sever_accent"))
+		and not decal.is_retiring()
+	)
 
 
 func _clustered_impact(position: Vector3, normal: Vector3) -> bool:
@@ -682,6 +708,8 @@ func active_decal_count() -> int:
 ## Retiring decals fade out; only the newest 64 are kept so a burst's trail churn
 ## cannot leave an unbounded fading layer.
 func _retire(decal: GoreDecal) -> void:
+	if _is_sever_accent(decal):
+		return
 	_pool_decals.erase(decal)
 	if is_instance_valid(decal) and not decal.is_retiring():
 		decal.retire()
@@ -727,6 +755,7 @@ func reset_effects() -> void:
 	_effect_stamp += 1
 	_pool_decals.clear()
 	_impact_marks.clear()
+	_mark_sever_pool = false
 	for child in get_children():
 		child.free()
 	_active_decals.clear()
@@ -930,13 +959,31 @@ func _spawn_decal(
 		return decal
 	_active_decals.append(decal)
 	_prune_decals()
-	# The active set is capped. The oldest decal starts its fade when the next
-	# spawn would exceed the cap; while it fades it is tracked separately.
-	while _active_decals.size() > max_blood_decals:
-		_retire(_active_decals.pop_front())
+	# Mark a sever pool before the cap runs, so this spawn cannot fade it.
 	if pool:
 		_remember_pool(decal, normal)
+	# The active set is capped. The oldest ordinary decal fades. A sever pool
+	# stays: the cap retires the splats around it instead.
+	_evict_to_cap()
 	return decal
+
+
+## Drop the oldest ordinary splat until the active set fits. A sever accent is
+## skipped, and if nothing else can go the set is allowed to hold it.
+func _evict_to_cap() -> void:
+	while _active_decals.size() > max_blood_decals:
+		var victim_index := -1
+		for i in _active_decals.size():
+			var candidate := _active_decals[i]
+			if _is_sever_accent(candidate):
+				continue
+			victim_index = i
+			break
+		if victim_index < 0:
+			break
+		var victim := _active_decals[victim_index]
+		_active_decals.remove_at(victim_index)
+		_retire(victim)
 
 
 func _on_decal_finished(decal: GoreDecal) -> void:

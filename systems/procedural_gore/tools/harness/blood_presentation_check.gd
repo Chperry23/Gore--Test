@@ -58,6 +58,8 @@ func run(room: Node) -> bool:
 		ok = false
 	if not await _trial_evict(room, dummy):
 		ok = false
+	if not await _trial_sever_cap(room, dummy):
+		ok = false
 	if ok:
 		print("BLOOD PRESENTATION OK")
 	else:
@@ -296,6 +298,68 @@ func _trial_evict(room: Node, dummy: GoreDummy) -> bool:
 	if int(cleared["pools"]) != 0 or int(cleared["fading"]) != 0 or int(cleared["emitters"]) != 0:
 		ok = false
 		print("  FAIL: evict reset left a pool or a fading decal")
+	return ok
+
+
+## Left-arm sever, then 40 floor pools far enough apart to stay distinct, with
+## the active cap at 32. The sever pool must stay live inside both registries.
+func _trial_sever_cap(room: Node, dummy: GoreDummy) -> bool:
+	await _prepare(room, dummy)
+	var blood := dummy.blood
+	if blood == null:
+		print("  FAIL: sever-cap trial has no blood")
+		return false
+	var cap := blood.max_blood_decals
+	var arm: Vector3 = dummy.physical_bone_position(&"LeftArm")
+	dummy.apply_shot(arm, Vector3(1, 0, 0), Vector3(1, 0, 0), 80.0, 2.0, &"left_arm", &"LeftArm", false)
+	await _wait(2)
+	var accent: GoreDecal = null
+	for node in blood.get_children():
+		var decal := node as GoreDecal
+		if decal != null and decal.has_meta(&"sever_accent") and bool(decal.get_meta(&"sever_accent")):
+			accent = decal
+			break
+	if accent == null:
+		blood.max_blood_decals = cap
+		print("  FAIL: sever-cap trial found no sever pool")
+		return false
+	blood.max_blood_decals = 32
+	var spawned := 0
+	for x in range(-8, 10, 2):
+		for z in range(-8, 10, 2):
+			var point := Vector3(float(x), 1.2, float(z))
+			var flat := Vector2(point.x - accent.global_position.x, point.z - accent.global_position.z)
+			if flat.length() < 1.2:
+				continue
+			blood.spawn_pool_below(point)
+			spawned += 1
+			if spawned >= 40:
+				break
+		if spawned >= 40:
+			break
+	var active: Array = blood._active_decals
+	var pools: Array = blood._pool_decals
+	var in_active := active.has(accent)
+	var in_pools := pools.has(accent)
+	print(
+		"BLOOD sever_cap spawned=%d retiring=%s in_active=%s in_pools=%s active=%d pools=%d"
+		% [spawned, str(accent.is_retiring()), str(in_active), str(in_pools), active.size(), pools.size()]
+	)
+	var ok := (
+		spawned == 40
+		and not accent.is_retiring()
+		and in_active
+		and in_pools
+		and active.size() == 32
+		and pools.size() == 32
+		and dummy.is_region_severed(&"left_arm")
+		and _kills == 0
+	)
+	if not ok:
+		print("  FAIL: the sever pool must stay in both lists when the cap is full")
+	blood.max_blood_decals = cap
+	dummy.reset_dummy()
+	await _wait(1)
 	return ok
 
 
