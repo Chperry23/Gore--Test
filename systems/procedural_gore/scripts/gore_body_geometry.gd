@@ -135,11 +135,8 @@ func extract(
 					carries_limb = true
 					break
 			if not carries_limb:
-				var kept_flags := (
-					Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if bones_per_vertex == 8 else 0
-				)
 				body_mesh.add_surface_from_arrays(
-					Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, kept_flags
+					Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, _surface_flags(arrays, bones_per_vertex)
 				)
 				body_mesh.surface_set_material(
 					body_mesh.get_surface_count() - 1,
@@ -162,11 +159,8 @@ func extract(
 				for world_vertex in world_vertices:
 					surface_min_y = minf(surface_min_y, world_vertex.y)
 			if not carries_sever_bone and surface_min_y < cut_center.y - 0.12:
-				var kept_flags := (
-					Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if bones_per_vertex == 8 else 0
-				)
 				body_mesh.add_surface_from_arrays(
-					Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, kept_flags
+					Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, _surface_flags(arrays, bones_per_vertex)
 				)
 				body_mesh.surface_set_material(
 					body_mesh.get_surface_count() - 1,
@@ -228,11 +222,12 @@ func extract(
 		if body_arrays != null:
 			var kept_vertices: PackedVector3Array = body_arrays[Mesh.ARRAY_VERTEX]
 			if not kept_vertices.is_empty():
-				var flags := (
-					Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if bones_per_vertex == 8 else 0
-				)
 				body_mesh.add_surface_from_arrays(
-					Mesh.PRIMITIVE_TRIANGLES, body_arrays, [], {}, flags
+					Mesh.PRIMITIVE_TRIANGLES,
+					body_arrays,
+					[],
+					{},
+					_surface_flags(body_arrays, bones_per_vertex)
 				)
 				body_mesh.surface_set_material(
 					body_mesh.get_surface_count() - 1,
@@ -386,7 +381,10 @@ func append_lining(source: ArrayMesh, material: Material, inset_meters: float) -
 			bones_per_vertex = maxi(
 				1, (bones_value as PackedInt32Array).size() / vertex_count
 			)
-		var flags := Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if bones_per_vertex == 8 else 0
+		# Bind position, once. Skinning runs before vertex(), so the wound
+		# ellipsoid is stored in this channel and not in a per-frame uniform.
+		arrays[Mesh.ARRAY_CUSTOM0] = _bind_custom(vertex_value)
+		var flags := _surface_flags(arrays, bones_per_vertex)
 		lined.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
 		lined.surface_set_material(
 			lined.get_surface_count() - 1, source.surface_get_material(surface_idx)
@@ -482,6 +480,8 @@ func _inward_shell(
 	out[Mesh.ARRAY_BONES] = out_bones
 	out[Mesh.ARRAY_WEIGHTS] = out_weights
 	out[Mesh.ARRAY_INDEX] = out_indices
+	# The lining's bind point is the inset vertex, not the outer shirt vertex.
+	out[Mesh.ARRAY_CUSTOM0] = _bind_custom(out_vertices)
 	return out
 
 
@@ -515,6 +515,76 @@ func _offset_mesh_vertices(source: ArrayMesh, offset: Vector3) -> ArrayMesh:
 
 func _pose_delta_for_cap(bone_idx: int) -> Transform3D:
 	return _bone_pose_delta(bone_idx, {})
+
+
+## Bind position of the shirt vertex nearest `world_point`. One bone's pose
+## delta places the search; the returned point is the vertex's own CUSTOM0, so
+## the ellipsoid is centered on the cloth instead of inside the ribcage.
+func nearest_surface_bind(bone_idx: int, world_point: Vector3) -> Vector3:
+	var fallback: Vector3 = bind_wound(bone_idx, world_point, Vector3.FORWARD)["center"]
+	var mesh_instance := _dummy.mesh_instance
+	if mesh_instance == null or mesh_instance.mesh == null:
+		return fallback
+	var delta := _bone_pose_delta(bone_idx, {})
+	var skeleton: Skeleton3D = _dummy.skeleton
+	var best := fallback
+	var best_dist := 999.0
+	for surface in mesh_instance.mesh.get_surface_count():
+		var arrays := mesh_instance.mesh.surface_get_arrays(surface)
+		var custom: Variant = arrays[Mesh.ARRAY_CUSTOM0]
+		if not custom is PackedFloat32Array:
+			continue
+		var packed := custom as PackedFloat32Array
+		var count := packed.size() / 4
+		var step := maxi(1, count / 500)
+		for i in range(0, count, step):
+			var bind := Vector3(packed[i * 4], packed[i * 4 + 1], packed[i * 4 + 2])
+			var world: Vector3 = skeleton.global_transform * (delta * bind)
+			var dist := world.distance_to(world_point)
+			if dist < best_dist:
+				best_dist = dist
+				best = bind
+	return best
+
+
+## World position of a bind point skinned by one bone. Matches the search in
+## `nearest_surface_bind`, so a wound center can be put back on the cloth.
+func surface_world(bone_idx: int, bind_point: Vector3) -> Vector3:
+	var delta := _bone_pose_delta(bone_idx, {})
+	return _dummy.skeleton.global_transform * (delta * bind_point)
+
+
+## Hit point and shot normal in the same bind space CUSTOM0 stores.
+## `delta` is rest-to-posed in rig space, so its inverse is the bind point.
+func bind_wound(bone_idx: int, world_point: Vector3, world_normal: Vector3) -> Dictionary:
+	var skeleton := _dummy.skeleton
+	var skel_point: Vector3 = skeleton.global_transform.affine_inverse() * world_point
+	var skel_normal: Vector3 = skeleton.global_transform.basis.inverse() * world_normal
+	var delta := _bone_pose_delta(bone_idx, {})
+	var inv := delta.affine_inverse()
+	var direction: Vector3 = inv.basis * skel_normal
+	if direction.length_squared() < 0.000001:
+		direction = Vector3.FORWARD
+	return {"center": inv * skel_point, "forward": direction.normalized()}
+
+
+static func _bind_custom(points: PackedVector3Array) -> PackedFloat32Array:
+	var custom := PackedFloat32Array()
+	custom.resize(points.size() * 4)
+	for i in points.size():
+		var point := points[i]
+		custom[i * 4] = point.x
+		custom[i * 4 + 1] = point.y
+		custom[i * 4 + 2] = point.z
+		custom[i * 4 + 3] = 1.0
+	return custom
+
+
+static func _surface_flags(arrays: Array, bones_per_vertex: int) -> int:
+	var flags := Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if bones_per_vertex == 8 else 0
+	if arrays[Mesh.ARRAY_CUSTOM0] is PackedFloat32Array:
+		flags |= Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	return flags
 
 
 func _bone_pose_delta(bone_idx: int, cache: Dictionary) -> Transform3D:

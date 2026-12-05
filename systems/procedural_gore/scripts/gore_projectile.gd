@@ -85,7 +85,9 @@ func _physics_process(delta: float) -> void:
 	for i in segments:
 		var from := global_position
 		var to := from + segment
-		var query := PhysicsRayQueryParameters3D.create(from, to, hit_mask)
+		# The gun mask stays 1|2|16. The chain bit is not layer 4, so a round
+		# still flies through meat chips and stops on an elbow or a knee.
+		var query := PhysicsRayQueryParameters3D.create(from, to, hit_mask | GoreGib.CHAIN_LAYER)
 		query.collide_with_areas = false
 		query.collide_with_bodies = true
 		var result := get_world_3d().direct_space_state.intersect_ray(query)
@@ -178,6 +180,11 @@ func _resolve(result: Dictionary) -> void:
 		region = hitbox.get_region_for_shape(result["shape"])
 		bone = hitbox.get_bone_for_shape(result["shape"])
 		world_surface = false
+	elif collider is GoreGib:
+		var gib := collider as GoreGib
+		if gib.chain_body:
+			gib.break_hinge(hit_position, hit_normal, _direction, damage)
+		return
 	elif collider is GoreBone:
 		var physical_bone := collider as GoreBone
 		dummy = physical_bone.gore_owner

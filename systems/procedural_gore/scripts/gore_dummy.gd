@@ -370,9 +370,30 @@ var _flinch_region: StringName = &"torso"
 ## lands within two frames is one hit, so nine pellets do not each open the chest.
 var _region_hits: Dictionary = {}
 var _region_hit_frame: Dictionary = {}
+## Opt-in presentation. `current` is the shipped read the gates measure.
+## `happy_wheels` and `left4dead` change thresholds only after `set_gore_style`.
+var gore_style: StringName = &"current"
+## Negative leaves the ragdoll builder on its shipped constants.
+var style_joint_bias := -1.0
+var style_joint_softness := -1.0
+var style_body_angular_damp := -1.0
+var style_proximal_angular_damp := -1.0
+var _flinch_torso_degrees := FLINCH_TORSO_DEGREES
+var _flinch_shoulder_degrees := FLINCH_SHOULDER_DEGREES
+var _style_base_health: Dictionary = {}
+var _style_base_swing := 48.0
+var _style_base_twist := 24.0
+var _style_base_distal := 1.0
+var _style_base_gravity := 0.9
+var _style_base_push := 3.0
+var _organs_seated := false
+var _seated_organs: Array = []
+## Bind-space shirt holes. Two is the cap. Reset zeroes the count.
+var _wounds: Array[Dictionary] = []
 
 func _ready() -> void:
 	_adopt_profile()
+	_cache_style_base()
 	_rng.randomize()
 	add_to_group(&"gore_dummy")
 	_geometry = GoreBodyGeometry.new(self)
@@ -468,6 +489,7 @@ func _ready() -> void:
 	_pose.idle()
 	_rebuild_generated_ragdoll()
 	_stump_geometry.add_interior_fill()
+	_stump_geometry.seat_organ_shell(_organ_material)
 
 func get_total_health() -> float:
 	return _total_health
@@ -498,17 +520,17 @@ func react_injured() -> void:
 	if _ragdoll_active or skeleton == null:
 		return
 	var bone_name := "Spine1"
-	var degrees := FLINCH_TORSO_DEGREES
+	var degrees := _flinch_torso_degrees
 	if _flinch_region == &"left_arm":
 		bone_name = "LeftShoulder"
-		degrees = FLINCH_SHOULDER_DEGREES
+		degrees = _flinch_shoulder_degrees
 	elif _flinch_region == &"right_arm":
 		bone_name = "RightShoulder"
-		degrees = FLINCH_SHOULDER_DEGREES
+		degrees = _flinch_shoulder_degrees
 	var idx := skeleton.find_bone(bone_name)
 	if idx < 0:
 		idx = skeleton.find_bone("Spine1")
-		degrees = FLINCH_TORSO_DEGREES
+		degrees = _flinch_torso_degrees
 	if idx < 0:
 		return
 	var refresh := _flinch_bone == idx and _injured_left > FLINCH_REFRESH_SECONDS
@@ -582,6 +604,8 @@ func force_gib_burst() -> void:
 	_settle.release_lock()
 	_start_ragdoll()
 	_yaw_burst_ragdoll(_rng.randf_range(-0.5, 0.5))
+	# The shell goes away before the burst heart, so the cavity is not two hearts.
+	_stump_geometry.hide_organ_shell()
 	var segment := torso_segment()
 	var spine_idx := skeleton.find_bone(String(segment[0]))
 	if spine_idx < 0:
@@ -708,6 +732,8 @@ func apply_shot(
 	var torso_crossed := get_region_damage(&"torso") >= torso_limit
 	if torso_crossed:
 		_total_health = 0.0
+		if gore_style == &"happy_wheels" and not _burst_in_progress:
+			_come_apart(direction)
 	var was_dead := _dead
 	var killing := _total_health <= 0.0 or (region == &"head" and severed)
 	if not _dead and killing:
@@ -741,6 +767,8 @@ func apply_shot(
 			)
 		if world_surface:
 			blood.spawn_world_splat(hit_position, hit_normal, _rng.randf_range(0.3, 0.6), direction)
+	if region == &"torso" and not world_surface:
+		_stamp_shirt_wound(hit_position, hit_normal, bone_name)
 	if not world_surface and wound_enabled and blood:
 		var wound_bone := bone_name
 		if severed:
@@ -755,6 +783,8 @@ func apply_shot(
 			wound_radius,
 			max_bullet_wounds
 		)
+	if gore_style == &"happy_wheels" and severed:
+		_spawn_happy_bits(hit_position, hit_normal, direction)
 	if not world_surface:
 		_spawn_progressive_debris(region, hit_position, hit_normal, direction, applied_damage)
 	if not was_dead:
@@ -797,7 +827,7 @@ func _spawn_progressive_debris(
 	direction: Vector3,
 	applied_damage: float
 ) -> void:
-	if _gib_presentation == null:
+	if _gib_presentation == null or gore_style == &"left4dead":
 		return
 	var hits := _note_region_hit(region)
 	if hits <= 1:
@@ -805,27 +835,249 @@ func _spawn_progressive_debris(
 	var limit := maxf(float(region_health.get(String(region), 100.0)), 1.0)
 	var open_before := clampf((get_region_damage(region) - applied_damage) / limit, 0.0, 1.0)
 	var open_now := clampf(get_region_damage(region) / limit, 0.0, 1.0)
+	var out_dir := direction
+	if hit_normal.length_squared() > 0.000001:
+		out_dir = hit_normal.normalized() * 0.75 + direction.normalized() * 0.35
+	if out_dir.length_squared() < 0.000001:
+		out_dir = Vector3.UP
+	out_dir = out_dir.normalized()
 	# Each later hit adds the next layer only. The pieces already out stay.
+	# Organs are the seated shell, not a chunk from this path.
 	var chunks := 1
 	var expose_bone := hits == 3
 	var long_bone := false
-	var open_torso := false
-	if region == &"torso" and open_now >= 1.0:
-		chunks = 1
-		long_bone = true
-		open_torso = true
-		expose_bone = false
-	elif region == &"torso" and open_before >= 0.7:
+	if region == &"torso" and open_before >= 0.7:
 		long_bone = true
 		chunks = 0
+	_gib_presentation.spawn_progressive_debris(
+		hit_position, out_dir, 2.0, chunks, expose_bone, long_bone
+	)
+
+
+## The lab and the harness both call this. The shipped style restores the
+## values the gates measure. The other two styles are opt-in.
+func set_gore_style(style: StringName) -> String:
+	gore_style = _canon_style(style)
+	_apply_gore_style()
+	if is_inside_tree() and not _ragdoll_active:
+		_clear_generated_ragdoll()
+		_rebuild_generated_ragdoll()
+	return style_label()
+
+
+func get_gore_style() -> StringName:
+	return gore_style
+
+
+func cycle_gore_style() -> String:
+	var order: Array[StringName] = [&"current", &"happy_wheels", &"left4dead"]
+	var index := order.find(gore_style)
+	if index < 0:
+		index = 0
+	return set_gore_style(order[(index + 1) % order.size()])
+
+
+func style_label() -> String:
+	match gore_style:
+		&"happy_wheels":
+			return "HAPPY WHEELS"
+		&"left4dead":
+			return "LEFT 4 DEAD"
+		_:
+			return "CURRENT"
+
+
+## A follow-up hit on a detached limb, organ or chunk. Blood marks the hit and
+## the piece becomes smaller fragments, inside the gib cap.
+func break_gib(
+	gib: GoreGib,
+	hit_position: Vector3,
+	hit_normal: Vector3,
+	direction: Vector3,
+	damage: float
+) -> void:
+	if gib == null or not is_instance_valid(gib) or _gib_presentation == null:
+		return
+	_drop_seated(gib)
+	if blood:
+		blood.spawn_directional_puff(hit_position, hit_normal, direction, maxf(damage, 8.0))
+	_gib_presentation.break_piece(gib, hit_position, direction)
+	if is_instance_valid(gib):
+		# The hit arrives inside the projectile's physics step, which still
+		# holds this body. Hide it now and free it at the end of the frame.
+		gib.visible = false
+		gib.collision_layer = 0
+		gib.collision_mask = 0
+		gib.set_physics_process(false)
+		gib.queue_free()
+
+
+func _cache_style_base() -> void:
+	_style_base_health = region_health.duplicate(true)
+	_style_base_swing = joint_swing_degrees
+	_style_base_twist = joint_twist_degrees
+	_style_base_distal = distal_angular_damp
+	_style_base_gravity = ragdoll_gravity_scale
+	_style_base_push = push_speed
+
+
+func _canon_style(style: StringName) -> StringName:
+	var key := String(style).to_lower().replace(" ", "").replace("_", "").replace("-", "")
+	if key == "happywheels" or key == "happy":
+		return &"happy_wheels"
+	if key == "left4dead" or key == "l4d":
+		return &"left4dead"
+	return &"current"
+
+
+func _apply_gore_style() -> void:
+	_write_health(_style_base_health)
+	joint_swing_degrees = _style_base_swing
+	joint_twist_degrees = _style_base_twist
+	distal_angular_damp = _style_base_distal
+	ragdoll_gravity_scale = _style_base_gravity
+	push_speed = _style_base_push
+	style_joint_bias = -1.0
+	style_joint_softness = -1.0
+	style_body_angular_damp = -1.0
+	style_proximal_angular_damp = -1.0
+	_flinch_torso_degrees = FLINCH_TORSO_DEGREES
+	_flinch_shoulder_degrees = FLINCH_SHOULDER_DEGREES
+	if gore_style == &"happy_wheels":
+		# Easy limbs and a body that comes apart. The standing ragdoll keeps
+		# JOINT_BIAS, its damp, and its self-collision. Floppy is the chain hinge.
+		_write_health({
+			"head": 18.0,
+			"torso": 80.0,
+			"left_arm": 16.0,
+			"right_arm": 16.0,
+			"left_leg": 20.0,
+			"right_leg": 20.0,
+		})
+	elif gore_style == &"left4dead":
+		push_speed = 4.6
+		_flinch_torso_degrees = 32.0
+		_flinch_shoulder_degrees = 20.0
+	_reset_health()
+
+
+func _write_health(values: Dictionary) -> void:
+	if _style_base_health.is_empty():
+		return
+	for key in _style_base_health.keys():
+		var next: float = float(_style_base_health[key])
+		if values.has(key):
+			next = float(values[key])
+		region_health[key] = next
+
+
+## Happy Wheels pops the remaining limbs when the torso gives out. The organs
+## stay seated; this does not call the burst.
+func _come_apart(direction: Vector3) -> void:
+	var regions: Array[StringName] = [
+		&"head", &"left_arm", &"right_arm", &"left_leg", &"right_leg"
+	]
+	var outward := direction
+	if outward.length_squared() < 0.000001:
+		outward = Vector3.FORWARD
+	outward = outward.normalized()
+	for region in regions:
+		if is_region_severed(region):
+			continue
+		var root_name := String(sever_root_bones.get(String(region), ""))
+		var root_idx := skeleton.find_bone(root_name)
+		if root_idx < 0:
+			continue
+		var cut_world: Vector3 = skeleton.global_transform * _current_bone_pose(root_idx).origin
+		_sever_region(
+			region,
+			cut_world,
+			outward,
+			outward,
+			_launch_speed(SEVER_LAUNCH_MULTIPLIER),
+			false
+		)
+
+
+func _spawn_happy_bits(hit_position: Vector3, hit_normal: Vector3, direction: Vector3) -> void:
+	if _gib_presentation == null:
+		return
 	var out_dir := direction
 	if hit_normal.length_squared() > 0.000001:
 		out_dir = hit_normal.normalized() * 0.75 + direction.normalized() * 0.35
 	if out_dir.length_squared() < 0.000001:
 		out_dir = Vector3.UP
 	_gib_presentation.spawn_progressive_debris(
-		hit_position, out_dir.normalized(), 2.0, chunks, expose_bone, long_bone, open_torso
+		hit_position, out_dir.normalized(), 1.6, 2, false, false
 	)
+
+
+func _seat_organs(wound_normal: Vector3) -> void:
+	if _organs_seated or gore_style == &"left4dead" or _gib_presentation == null:
+		return
+	var chest := _physical_bones.get("Spine1") as Node3D
+	if chest == null or not is_instance_valid(chest):
+		chest = _physical_bones.get("Spine2") as Node3D
+	_seated_organs = _gib_presentation.seat_cavity_organs(chest, wound_normal)
+	_organs_seated = not _seated_organs.is_empty()
+
+
+func _release_one_organ(direction: Vector3) -> void:
+	if _seated_organs.is_empty():
+		return
+	var entry: Dictionary = _seated_organs.pop_front()
+	_pull_organ(entry, direction, 0.85)
+
+
+func _release_cavity(direction: Vector3, speed: float) -> void:
+	if gore_style == &"left4dead":
+		return
+	if not _organs_seated:
+		_seat_organs(direction if direction.length_squared() > 0.000001 else Vector3.FORWARD)
+	var pending := _seated_organs.duplicate()
+	_seated_organs.clear()
+	for entry in pending:
+		_pull_organ(entry, direction, speed)
+
+
+func _pull_organ(entry: Dictionary, direction: Vector3, speed: float) -> void:
+	var gib := entry.get("gib") as GoreGib
+	if gib == null or not is_instance_valid(gib):
+		return
+	var dir := direction
+	if dir.length_squared() < 0.000001:
+		dir = Vector3.FORWARD
+	# Short enough to leave the wound and drop, not to cross the room.
+	gib.pull_free(dir.normalized() * clampf(speed, 0.0, 1.15))
+
+
+func _drop_seated(gib: GoreGib) -> void:
+	for i in range(_seated_organs.size() - 1, -1, -1):
+		var entry: Dictionary = _seated_organs[i]
+		if entry.get("gib") == gib:
+			_seated_organs.remove_at(i)
+
+
+func _sync_seated_organs() -> void:
+	var chest := _physical_bones.get("Spine1") as Node3D
+	if chest == null or not is_instance_valid(chest):
+		chest = _physical_bones.get("Spine2") as Node3D
+	if chest == null or not is_instance_valid(chest):
+		return
+	for entry in _seated_organs:
+		var gib := entry.get("gib") as GoreGib
+		if gib == null or not is_instance_valid(gib) or not gib.seated:
+			continue
+		var local: Transform3D = entry.get("local", Transform3D.IDENTITY)
+		# Mid-torso, then just clear of the shirt on the sky side, so the
+		# organs stay in the wound instead of inside the mesh or in the air.
+		var mid := chest.global_position
+		var hips := _physical_bones.get("Hips") as Node3D
+		if hips != null and is_instance_valid(hips):
+			mid = (chest.global_position + hips.global_position) * 0.5
+		var origin: Vector3 = mid + chest.global_transform.basis * local.origin + Vector3.UP * 0.09
+		gib.global_transform = Transform3D(chest.global_transform.basis, origin)
+
 
 func reset_dummy() -> void:
 	_settle.restore_settings()
@@ -849,6 +1101,8 @@ func reset_dummy() -> void:
 	_flinch_bone = -1
 	_region_hits.clear()
 	_region_hit_frame.clear()
+	_seated_organs.clear()
+	_organs_seated = false
 	_push_budget = 1.0
 	_pending_pushes.clear()
 	mesh_instance.mesh = _original_mesh
@@ -864,6 +1118,9 @@ func reset_dummy() -> void:
 	# `clear()` frees the meat cores; without rebuilding them every reset left
 	# a hollow torso the cut could see straight through.
 	_stump_geometry.add_interior_fill()
+	_stump_geometry.seat_organ_shell(_organ_material)
+	_wounds.clear()
+	_apply_wound_uniforms()
 	dummy_reset.emit()
 
 func pose_seated(drop: float) -> void:
@@ -1367,6 +1624,96 @@ func _launch_speed(multiplier: float, impulse: float = PUSH_REFERENCE_IMPULSE) -
 		* multiplier
 	)
 
+
+## The speed a severed limb and a freed elbow or knee are allowed to leave at.
+func sever_launch_speed() -> float:
+	return minf(_launch_speed(SEVER_LAUNCH_MULTIPLIER), max_push_speed)
+
+
+func _chain_hinge_bone(region: StringName) -> String:
+	match String(region):
+		"left_arm":
+			return "LeftForeArm"
+		"right_arm":
+			return "RightForeArm"
+		"left_leg":
+			return "LeftLeg"
+		"right_leg":
+			return "RightLeg"
+	return ""
+
+
+## One torso hit, one ellipsoid, in bind space. Past two, the hit stays a
+## sphere mark and does not open another hole.
+func _stamp_shirt_wound(hit_position: Vector3, hit_normal: Vector3, bone_name: StringName) -> void:
+	if _stump_geometry == null:
+		return
+	_stump_geometry.hide_core_for_bone("Spine2")
+	if _wounds.size() >= 2:
+		_stump_geometry.reveal_organs_at(hit_position, hit_normal)
+		return
+	var bone := String(bone_name)
+	if bone == "":
+		bone = "Spine2"
+	var bone_idx := skeleton.find_bone(bone)
+	if bone_idx < 0:
+		bone_idx = skeleton.find_bone("Spine2")
+	if bone_idx < 0:
+		return
+	var bound: Dictionary = _geometry.bind_wound(bone_idx, hit_position, hit_normal)
+	bound["center"] = _geometry.nearest_surface_bind(bone_idx, hit_position)
+	_stump_geometry.reveal_organs_at(
+		_geometry.surface_world(bone_idx, bound["center"]), hit_normal
+	)
+	var forward: Vector3 = bound["forward"]
+	var side := forward.cross(Vector3.UP)
+	if side.length_squared() < 0.0001:
+		side = forward.cross(Vector3.RIGHT)
+	side = side.normalized()
+	var up := side.cross(forward).normalized()
+	_wounds.append({
+		"center": bound["center"],
+		"side": side,
+		"up": up,
+		"forward": forward,
+	})
+	_apply_wound_uniforms()
+
+
+func _apply_wound_uniforms() -> void:
+	if mesh_instance == null:
+		return
+	var garment_radii := Vector3(0.058, 0.064, 0.030)
+	var lining_radii := garment_radii * 0.72
+	var garment: Shader = preload("res://systems/procedural_gore/shaders/garment_inside.gdshader")
+	var mats: Array[ShaderMaterial] = []
+	if _lining_material != null:
+		mats.append(_lining_material)
+	if mesh_instance.mesh != null:
+		for surface in mesh_instance.mesh.get_surface_count():
+			var mat := mesh_instance.mesh.surface_get_material(surface) as ShaderMaterial
+			if mat != null and mat.shader == garment:
+				mats.append(mat)
+	for mat in mats:
+		var radii := lining_radii if mat == _lining_material else garment_radii
+		mat.set_shader_parameter("wound_count", _wounds.size())
+		for i in 2:
+			var center := Vector3.ZERO
+			var side := Vector3(1.0, 0.0, 0.0)
+			var up := Vector3(0.0, 1.0, 0.0)
+			var forward := Vector3(0.0, 0.0, 1.0)
+			if i < _wounds.size():
+				var wound: Dictionary = _wounds[i]
+				center = wound["center"]
+				side = wound["side"]
+				up = wound["up"]
+				forward = wound["forward"]
+			var prefix := "wound%d_" % i
+			mat.set_shader_parameter(prefix + "center", center)
+			mat.set_shader_parameter(prefix + "side", side / radii.x)
+			mat.set_shader_parameter(prefix + "up", up / radii.y)
+			mat.set_shader_parameter(prefix + "forward", forward / radii.z)
+
 func _sever_region(
 	region: StringName,
 	hit_position: Vector3,
@@ -1431,6 +1778,28 @@ func _sever_region(
 			"collision_points": extracted.get("collision_points", PackedVector3Array()),
 			"region": String(region),
 		}
+		var hinge_name := _chain_hinge_bone(region)
+		if hinge_name != "":
+			var hinge_idx := skeleton.find_bone(hinge_name)
+			if hinge_idx >= 0:
+				var hinge_world: Vector3 = (
+					skeleton.global_transform * _current_bone_pose(hinge_idx).origin
+				)
+				var parent_idx := skeleton.get_bone_parent(hinge_idx)
+				var parent_world := hinge_world
+				if parent_idx >= 0:
+					parent_world = skeleton.global_transform * _current_bone_pose(parent_idx).origin
+				var limb_axis := hinge_world - parent_world
+				if limb_axis.length_squared() < 0.0001:
+					limb_axis = Vector3.DOWN
+				limb_axis = limb_axis.normalized()
+				var forward := (-global_transform.basis.z).normalized()
+				var flexion := limb_axis.cross(forward)
+				if flexion.length_squared() < 0.0001:
+					flexion = Vector3.UP
+				details["hinge_position"] = hinge_world
+				details["hinge_axis"] = limb_axis
+				details["flexion_axis"] = flexion.normalized()
 		_gib_presentation.spawn_limb(
 			gib_mesh,
 			extracted["centroid"],
@@ -1529,6 +1898,7 @@ func _free_severed_physical_bones(bone_set: Dictionary) -> void:
 		_physical_bones.erase(bone_name)
 
 func _process(delta: float) -> void:
+	_stump_geometry.sync_organ_shell()
 	if _push_budget < 1.0:
 		_push_budget = minf(1.0, _push_budget + delta * PUSH_BUDGET_RECOVERY)
 	if _ragdoll_active:

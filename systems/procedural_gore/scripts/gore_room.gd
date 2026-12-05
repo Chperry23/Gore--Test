@@ -85,11 +85,24 @@ func _unhandled_input(event: InputEvent) -> void:
 				help_panel.visible = _help_visible
 		elif key_event.keycode == KEY_E:
 			_take_from_rack()
+		elif key_event.keycode == KEY_V:
+			_cycle_gore_style()
 
 
 ## The room-level G action. The keyboard handler and the `gburst` harness both
 ## enter through here, so a measurement cannot accidentally bypass the gameplay
 ## branch by calling GoreDummy directly.
+## Lab key only. The gore runtime does not read the keyboard. The harness
+## calls `GoreDummy.set_gore_style` directly.
+func _cycle_gore_style() -> void:
+	if dummy == null or not dummy.has_method("cycle_gore_style"):
+		return
+	var label := String(dummy.cycle_gore_style())
+	reset_lab()
+	if status_label:
+		status_label.text = "STYLE %s\nLMB fire  ·  V style  ·  R reset" % label
+
+
 func trigger_g_burst() -> void:
 	if dummy:
 		dummy.force_gib_burst()

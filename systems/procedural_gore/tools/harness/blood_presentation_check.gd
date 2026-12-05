@@ -121,8 +121,8 @@ func run(host: Node) -> bool:
 		_fails.append("arm_t0 sever did not add a floor pool")
 	if float(blood.get("_bleed_time_left")) <= 0.0:
 		_fails.append("arm_t0 sever did not start bleeding")
-	if _gibs(dummy) != 2:
-		_fails.append("arm_t0 gibs=%d, a first sever adds the limb to the one chunk" % _gibs(dummy))
+	if _gibs(dummy) != 3:
+		_fails.append("arm_t0 gibs=%d, a first sever adds the elbow chain to the one chunk" % _gibs(dummy))
 	if not _has_cap(dummy, "left_arm"):
 		_fails.append("arm_t0 no retained cap")
 	var arm_pools := _pools(blood)
@@ -146,8 +146,8 @@ func run(host: Node) -> bool:
 	# that pool instead of laying a second one.
 	if head_pools < 1 or head_pools > arm_pools + 1:
 		_fails.append("head_t2 pools=%d after arm pools=%d" % [head_pools, arm_pools])
-	if _gibs(dummy) != 3:
-		_fails.append("head_t2 gibs=%d, the kill adds the head to the chunk and the limb" % _gibs(dummy))
+	if _gibs(dummy) != 4:
+		_fails.append("head_t2 gibs=%d, the kill adds the head to the chunk and the elbow chain" % _gibs(dummy))
 	await _frames(host, 45)
 	_snap(dummy, blood, "serious_t47", severed_regions)
 	if float(blood.get("_bleed_time_left")) <= 0.0:

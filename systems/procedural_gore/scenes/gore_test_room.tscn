@@ -313,7 +313,7 @@ theme_override_colors/font_color = Color(0.84, 0.84, 0.82, 1)
 theme_override_font_sizes/font_size = 13
 text = "WASD  move     SPACE  jump     CTRL  crouch     ESC  release cursor     H  hide panel
 LMB  fire    1-4  weapons    E  take the rack gun under the crosshair
-G  gib burst     R  reset ragdoll and the rack"
+G  gib burst     R  reset     V  cycle gore style"
 
 [node name="GoreTitle" type="Label" parent="HUD/Root/Help/HelpText"]
 layout_mode = 2

@@ -421,8 +421,10 @@ func _add_joint(
 		limits = _cone_limit(body.bone_name)
 	joint.swing_span = deg_to_rad(limits.x)
 	joint.twist_span = deg_to_rad(limits.y)
-	joint.bias = JOINT_BIAS
-	joint.softness = JOINT_SOFTNESS
+	var bias := JOINT_BIAS
+	var softness := JOINT_SOFTNESS
+	joint.bias = bias
+	joint.softness = softness
 	joint.relaxation = JOINT_RELAXATION
 	return joint
 
@@ -446,9 +448,10 @@ func _add_hinge_joint(
 	joint.set("angular_limit/enable", true)
 	joint.set("angular_limit/lower", 0.0)
 	joint.set("angular_limit/upper", deg_to_rad(_flexion_limit_degrees(body.bone_name)))
-	joint.set("angular_limit/bias", HINGE_LIMIT_BIAS)
+	var hinge_bias := HINGE_LIMIT_BIAS
+	joint.set("angular_limit/bias", hinge_bias)
 	joint.set("angular_limit/relaxation", HINGE_LIMIT_RELAXATION)
-	joint.set("params/bias", JOINT_BIAS)
+	joint.set("params/bias", hinge_bias)
 	return joint
 
 

@@ -60,6 +60,11 @@ func spawn_limb(
 	cap_mesh: Mesh,
 	details: Dictionary = {}
 ) -> void:
+	var hinge_position: Variant = details.get("hinge_position", null)
+	if hinge_position is Vector3 and _spawn_limb_chain(
+		mesh, centroid, direction, launch_speed, cap_mesh, details
+	):
+		return
 	_spawn(
 		mesh,
 		centroid,
@@ -104,17 +109,16 @@ func spawn_chunk(
 	)
 
 
-## Debris that grows with repeated hits. `chunks` stays at 1–3. Bone follows
-## the meat, and the heart and the other insides only when `open_torso` is set.
-## A first sever does not call this.
+## Debris that grows with repeated hits. `chunks` stays small. Bone follows
+## the meat. The heart and the other insides are seated by the facade, not
+## launched from this path. A first sever does not call this.
 func spawn_progressive_debris(
 	origin: Vector3,
 	direction: Vector3,
 	launch_speed: float,
 	chunks: int,
 	expose_bone: bool,
-	long_bone: bool,
-	open_torso: bool
+	long_bone: bool
 ) -> void:
 	var shot := direction
 	if shot.length_squared() < 0.000001:
@@ -157,42 +161,6 @@ func spawn_progressive_debris(
 			_bone_material,
 			false
 		)
-	if not open_torso:
-		return
-	spawn_built(
-		_builder.build_heart(),
-		origin,
-		(shot + Vector3.UP * 0.35).normalized(),
-		launch_speed,
-		_organ_material,
-		true,
-		"organ"
-	)
-	spawn_built(
-		_builder.build_lungs(),
-		origin,
-		(shot + Vector3(0.2, 0.3, 0.0)).normalized(),
-		launch_speed * 0.95,
-		_organ_material,
-		true,
-		"organ"
-	)
-	spawn_built(
-		_builder.build_rib(),
-		origin,
-		(shot + Vector3(-0.15, 0.2, 0.1)).normalized(),
-		launch_speed * 0.9,
-		_bone_material,
-		false
-	)
-	spawn_built(
-		_builder.build_vertebra(),
-		origin,
-		(shot + Vector3.UP * 0.2).normalized(),
-		launch_speed * 0.85,
-		_bone_material,
-		false
-	)
 
 
 ## Secondary debris from a sever. `region` picks the hard piece: a skull from
@@ -362,9 +330,9 @@ func spawn_settle_display_gibs(origin: Vector3) -> int:
 	return count
 
 
-## A burst is a whole body coming apart: meat chunks on a ring, one femur, a
-## heart/lung pair, rib, vertebra and one splinter. The head already dropped its
-## skull through the head sever, so no second skull here.
+## A burst is meat chunks, one femur and one splinter. The heart, lungs, rib
+## and vertebra stay seated in the chest; the blast pulls those free instead
+## of spawning a second launched set. The head already dropped its skull.
 func spawn_burst_chunks(origin: Vector3, count: int) -> void:
 	for i in count:
 		var angle := TAU * float(i) / maxf(float(count), 1.0)
@@ -380,61 +348,11 @@ func spawn_burst_chunks(origin: Vector3, count: int) -> void:
 			_chunk_material,
 			true
 		)
-	# The pair is explicit: a burst contains one heart and one lung pair, not
-	# two draws from a shared "organ" bag. This keeps the anatomy claim true.
-	var heart_direction := Vector3(
-		_rng.randf_range(-0.8, 0.8), _rng.randf_range(0.3, 0.8), _rng.randf_range(-0.8, 0.8)
-	).normalized()
-	spawn_built(
-		_builder.build_heart(),
-		_separated_spawn_origin(origin, heart_direction),
-		heart_direction,
-		_rng.randf_range(1.6, 2.6),
-		_organ_material,
-		true,
-		"organ"
-	)
-	var lung_direction := Vector3(
-		_rng.randf_range(-0.8, 0.8), _rng.randf_range(0.3, 0.8), _rng.randf_range(-0.8, 0.8)
-	).normalized()
-	spawn_built(
-		_builder.build_lungs(),
-		_separated_spawn_origin(origin, lung_direction),
-		lung_direction,
-		_rng.randf_range(1.6, 2.6),
-		_organ_material,
-		true,
-		"organ"
-	)
 	spawn_built(
 		_builder.build_long_bone(_rng),
 		_separated_spawn_origin(origin, Vector3.UP),
 		Vector3.UP,
 		1.9,
-		_bone_material,
-		false
-	)
-	# Rib and vertebra replace two of the three generic splinters, so the hard
-	# debris count and body cap stay the same while the torso reads as a torso.
-	var rib_direction := Vector3(
-		_rng.randf_range(-0.8, 0.8), 1.0, _rng.randf_range(-0.8, 0.8)
-	).normalized()
-	spawn_built(
-		_builder.build_rib(),
-		_separated_spawn_origin(origin, rib_direction),
-		rib_direction,
-		_rng.randf_range(1.6, 2.6),
-		_bone_material,
-		false
-	)
-	var vertebra_direction := Vector3(
-		_rng.randf_range(-0.8, 0.8), 1.0, _rng.randf_range(-0.8, 0.8)
-	).normalized()
-	spawn_built(
-		_builder.build_vertebra(),
-		_separated_spawn_origin(origin, vertebra_direction),
-		vertebra_direction,
-		_rng.randf_range(1.4, 2.2),
 		_bone_material,
 		false
 	)
@@ -449,6 +367,333 @@ func spawn_burst_chunks(origin: Vector3, count: int) -> void:
 		_bone_material,
 		false
 	)
+	# The seated shell is already hidden. This is the one heart that leaves.
+	spawn_built(
+		_builder.build_heart(),
+		_separated_spawn_origin(origin, Vector3.UP),
+		Vector3.UP,
+		1.4,
+		_organ_material,
+		false,
+		"organ"
+	)
+
+
+## Soldier of Fortune seats the opened chest: the heart, lungs, rib and
+## vertebra rest in the cavity and follow the spine. They are not given a
+## launch speed. `chest` is the spine body they track; offsets are in its space.
+func seat_cavity_organs(chest: Node3D, wound_normal: Vector3) -> Array:
+	var normal := wound_normal
+	if normal.length_squared() < 0.000001:
+		normal = Vector3.FORWARD
+	normal = normal.normalized()
+	var specs: Array = [
+		["heart", _builder.build_heart(), _organ_material, Vector3(0.03, 0.02, 0.0)],
+		["lungs", _builder.build_lungs(), _organ_material, Vector3(-0.045, 0.0, 0.01)],
+		["rib", _builder.build_rib(), _bone_material, Vector3(0.05, 0.045, -0.01)],
+		["vertebra", _builder.build_vertebra(), _bone_material, Vector3(0.0, -0.03, -0.02)],
+	]
+	var seated: Array = []
+	for spec in specs:
+		var built: Dictionary = spec[1]
+		if built.is_empty():
+			continue
+		var mesh: Mesh = built["mesh"]
+		var points: PackedVector3Array = built["points"]
+		var local_offset: Vector3 = spec[3]
+		var gib := _spawn(
+			mesh,
+			Vector3.ZERO,
+			points,
+			normal,
+			0.0,
+			{
+				"material": spec[2],
+				"overlay": false,
+				"kind": String(spec[0]),
+				"pop": false,
+				"trail": false,
+				"mass": 0.4,
+			}
+		)
+		if gib == null:
+			continue
+		gib.seated = true
+		gib.freeze = true
+		gib.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+		gib.gravity_scale = 0.0
+		gib.collision_layer = 0
+		gib.collision_mask = 0
+		gib.linear_velocity = Vector3.ZERO
+		gib.angular_velocity = Vector3.ZERO
+		gib.trail_enabled = false
+		var local := Transform3D(Basis.IDENTITY, local_offset + normal * 0.04)
+		if chest != null and is_instance_valid(chest):
+			gib.global_transform = chest.global_transform * local
+		seated.append({"gib": gib, "local": local})
+	return seated
+
+
+## Arm or leg: two bodies on the chain layer, hinged at the elbow or knee.
+## The hinge bias stays near zero. It does not change the standing ragdoll's
+## JOINT_BIAS. A failed cut returns false and the caller spawns one limb.
+func _spawn_limb_chain(
+	mesh: ArrayMesh,
+	centroid: Vector3,
+	direction: Vector3,
+	launch_speed: float,
+	cap_mesh: Mesh,
+	details: Dictionary
+) -> bool:
+	var hinge_position: Vector3 = details["hinge_position"]
+	var hinge_axis: Vector3 = details.get("hinge_axis", Vector3.UP)
+	var flexion: Vector3 = details.get("flexion_axis", Vector3.UP)
+	var halves: Array = GoreMeshSplitter.split_unskinned(mesh, hinge_position - centroid, hinge_axis)
+	if halves.size() != 2:
+		return false
+	var distal := halves[0] as ArrayMesh
+	var proximal := halves[1] as ArrayMesh
+	if mesh.has_meta(&"gib_meat_surfaces"):
+		var meat: PackedInt32Array = mesh.get_meta(&"gib_meat_surfaces")
+		distal.set_meta(&"gib_meat_surfaces", meat)
+		proximal.set_meta(&"gib_meat_surfaces", meat)
+	var speed := minf(launch_speed, _target.max_push_speed)
+	var mass := float(details.get("mass", 4.0)) * 0.5
+	var shared := {
+		"trail": true,
+		"emit_burst": false,
+		"overlay": true,
+		"material": _gib_skin_material,
+		"kind": "limb",
+		"region": String(details.get("region", "")),
+		"mass": mass,
+		"chain": true,
+	}
+	var distal_opts: Dictionary = shared.duplicate()
+	var proximal_opts: Dictionary = shared.duplicate()
+	proximal_opts["cap_mesh"] = cap_mesh
+	var distal_gib := _spawn(distal, centroid, _mesh_points(distal), direction, speed, distal_opts)
+	var proximal_gib := _spawn(
+		proximal, centroid, _mesh_points(proximal), direction, speed, proximal_opts
+	)
+	if distal_gib == null or proximal_gib == null:
+		return true
+	var joint := _add_chain_hinge(proximal_gib, distal_gib, hinge_position, flexion)
+	proximal_gib.chain_hinge = joint
+	distal_gib.chain_hinge = joint
+	proximal_gib.chain_partner = distal_gib
+	distal_gib.chain_partner = proximal_gib
+	return true
+
+
+## Local Z is the flexion axis, matching GoreRagdollBuilder's elbow. Bias is
+## the chain's own spring, not JOINT_BIAS.
+func _add_chain_hinge(
+	body_a: GoreGib, body_b: GoreGib, pivot: Vector3, axis: Vector3
+) -> HingeJoint3D:
+	var parent := body_a.get_parent()
+	var joint := HingeJoint3D.new()
+	joint.name = "LimbChainHinge"
+	parent.add_child(joint)
+	var z := axis.normalized()
+	if z.length_squared() < 0.000001:
+		z = Vector3.UP
+	var up := Vector3.UP
+	if absf(z.dot(up)) > 0.95:
+		up = Vector3.FORWARD
+	var x := (up - z * up.dot(z)).normalized()
+	var y := z.cross(x)
+	joint.global_transform = Transform3D(Basis(x, y, z), pivot)
+	joint.node_a = joint.get_path_to(body_a)
+	joint.node_b = joint.get_path_to(body_b)
+	joint.set("angular_limit/enable", true)
+	joint.set("angular_limit/lower", 0.0)
+	joint.set("angular_limit/upper", deg_to_rad(145.0))
+	joint.set("angular_limit/bias", 0.02)
+	joint.set("angular_limit/relaxation", 1.0)
+	joint.set("params/bias", 0.02)
+	joint.exclude_nodes_from_collision = true
+	return joint
+
+
+## A follow-up shot on a detached piece. A limb is halved when the mesh allows
+## it; an organ or a chunk becomes smaller meat. The count stays inside the
+## gib cap. The caller frees the piece that was hit.
+func break_piece(gib: GoreGib, hit_position: Vector3, direction: Vector3) -> int:
+	if gib == null or not is_instance_valid(gib):
+		return 0
+	_budget.limit = _target.max_active_gibs
+	var room := _budget.slots_free() + 1
+	if room <= 0:
+		return 0
+	var kind := String(gib.get_meta("debris_kind", "chunk"))
+	var shot := direction
+	if shot.length_squared() < 0.000001:
+		shot = Vector3.FORWARD
+	shot = shot.normalized()
+	if kind == "limb":
+		var halves := _halve_limb(gib, hit_position, shot)
+		if halves.size() == 2 and room >= 2:
+			var apart := shot.cross(Vector3.UP)
+			if apart.length_squared() < 0.0001:
+				apart = Vector3.RIGHT
+			apart = apart.normalized()
+			for side in 2:
+				var half: Mesh = halves[side]
+				var slide := apart if side == 0 else -apart
+				var gib_xform: Transform3D = gib.global_transform
+				_spawn(
+					half,
+					gib_xform.origin,
+					_mesh_points(half),
+					(shot * 0.55 + slide * 0.45).normalized(),
+					0.75,
+					{
+						"keep_transform": gib_xform,
+						"pop": false,
+						"kind": "fragment",
+						"overlay": false,
+						"trail": false,
+						"mass": maxf(gib.mass * 0.45, 0.35),
+					}
+				)
+			return 2
+	var count := mini(2, room)
+	for i in count:
+		var side := Vector3(
+			_rng.randf_range(-0.25, 0.25),
+			_rng.randf_range(0.0, 0.2),
+			_rng.randf_range(-0.25, 0.25)
+		)
+		var built: Dictionary = _builder.build_chunk(_rng)
+		if built.is_empty():
+			continue
+		_spawn(
+			built["mesh"],
+			hit_position + side * 0.03,
+			built["points"],
+			(shot + side).normalized(),
+			0.7,
+			{
+				"material": _chunk_material,
+				"overlay": true,
+				"kind": "chunk",
+				"wound": true,
+				"pop": false,
+			}
+		)
+	return count
+
+
+func _halve_limb(gib: GoreGib, hit_position: Vector3, direction: Vector3) -> Array:
+	var source: MeshInstance3D
+	for child in gib.get_children():
+		var mesh_instance := child as MeshInstance3D
+		if mesh_instance != null and mesh_instance.name != "CutCap" and mesh_instance.mesh != null:
+			source = mesh_instance
+			break
+	if source == null:
+		return []
+	var local_point: Vector3 = gib.global_transform.affine_inverse() * hit_position
+	var local_normal: Vector3 = (gib.global_transform.basis.inverse() * direction).normalized()
+	if local_normal.length_squared() < 0.000001:
+		local_normal = Vector3.UP
+	return _halve_mesh(source, local_point, local_normal)
+
+
+func _halve_mesh(source: MeshInstance3D, local_point: Vector3, local_normal: Vector3) -> Array:
+	var mesh := source.mesh
+	var above := ArrayMesh.new()
+	var below := ArrayMesh.new()
+	var above_tris := 0
+	var below_tris := 0
+	for surface in mesh.get_surface_count():
+		var arrays: Array = mesh.surface_get_arrays(surface)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		if verts.is_empty() or indices.size() < 3:
+			continue
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		# Untyped arrays, so the corner copy can append in place. Packed arrays
+		# would be copied into the helper and the half would come back empty.
+		var up := [PackedVector3Array(), PackedVector3Array(), PackedVector2Array(), PackedInt32Array()]
+		var dn := [PackedVector3Array(), PackedVector3Array(), PackedVector2Array(), PackedInt32Array()]
+		var up_map := {}
+		var dn_map := {}
+		var cursor := 0
+		while cursor + 2 < indices.size():
+			var ia := indices[cursor]
+			var ib := indices[cursor + 1]
+			var ic := indices[cursor + 2]
+			cursor += 3
+			var centroid := (verts[ia] + verts[ib] + verts[ic]) / 3.0
+			var on_above := (centroid - local_point).dot(local_normal) >= 0.0
+			var bucket: Array = up if on_above else dn
+			var index_map: Dictionary = up_map if on_above else dn_map
+			var out_v: PackedVector3Array = bucket[0]
+			var out_n: PackedVector3Array = bucket[1]
+			var out_uv: PackedVector2Array = bucket[2]
+			var out_i: PackedInt32Array = bucket[3]
+			for corner in [ia, ib, ic]:
+				if not index_map.has(corner):
+					index_map[corner] = out_v.size()
+					out_v.append(verts[corner])
+					if corner < normals.size():
+						out_n.append(normals[corner])
+					if corner < uvs.size():
+						out_uv.append(uvs[corner])
+				out_i.append(int(index_map[corner]))
+			bucket[0] = out_v
+			bucket[1] = out_n
+			bucket[2] = out_uv
+			bucket[3] = out_i
+			if on_above:
+				above_tris += 1
+			else:
+				below_tris += 1
+		var material := source.get_surface_override_material(surface)
+		if material == null:
+			material = mesh.surface_get_material(surface)
+		_add_half_surface(above, up[0], up[1], up[2], up[3], material)
+		_add_half_surface(below, dn[0], dn[1], dn[2], dn[3], material)
+	if above_tris < 6 or below_tris < 6:
+		return []
+	return [above, below]
+
+
+func _add_half_surface(
+	mesh: ArrayMesh,
+	verts: PackedVector3Array,
+	normals: PackedVector3Array,
+	uvs: PackedVector2Array,
+	indices: PackedInt32Array,
+	material: Material
+) -> void:
+	if indices.size() < 3:
+		return
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_INDEX] = indices
+	if normals.size() == verts.size():
+		arrays[Mesh.ARRAY_NORMAL] = normals
+	if uvs.size() == verts.size():
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	if material != null:
+		mesh.surface_set_material(mesh.get_surface_count() - 1, material)
+
+
+func _mesh_points(mesh: Mesh) -> PackedVector3Array:
+	var points := PackedVector3Array()
+	if mesh.get_surface_count() == 0:
+		return points
+	var verts: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var step := maxi(1, int(ceil(float(verts.size()) / 64.0)))
+	for i in range(0, verts.size(), step):
+		points.append(verts[i])
+	return points
 
 
 func _spawn(
@@ -458,7 +703,7 @@ func _spawn(
 	direction: Vector3,
 	launch_speed: float,
 	options: Dictionary
-) -> void:
+) -> GoreGib:
 	var spawn_center := centroid
 	# A detached limb's cut centroid can sit outside the capsule while its
 	# skull/foot hull reaches through the surface. Move such a limb onto the
@@ -482,6 +727,8 @@ func _spawn(
 	# Stagger trail marks from the run RNG, not the engine-global RNG: the
 	# controlled seeded A/B must keep every decal in the same place.
 	gib.trail_phase = _rng.randf_range(0.0, gib.trail_interval)
+	gib.gore_owner = _target
+	gib.chain_body = bool(options.get("chain", false))
 	gib.name = "Gib"
 	gib.set_meta("debris_kind", String(options.get("kind", "chunk")))
 	if String(options.get("region", "")) != "":
@@ -559,7 +806,10 @@ func _spawn(
 		_target.add_child(gib)
 	# A severed limb keeps the cut's orientation and leaves along the shot.
 	# A chunk still gets a fresh basis so the burst pieces do not all match.
-	if limb:
+	var kept: Variant = options.get("keep_transform", null)
+	if kept is Transform3D:
+		gib.global_transform = kept
+	elif limb:
 		gib.global_transform = Transform3D(Basis.IDENTITY, spawn_center)
 	else:
 		var spawn_basis := Basis.from_euler(
@@ -598,6 +848,18 @@ func _spawn(
 			_rng.randf_range(-1.2, 1.2),
 			_rng.randf_range(-1.2, 1.2)
 		)
+	elif not bool(options.get("pop", true)):
+		var quiet_dir := direction
+		if quiet_dir.length_squared() > 0.000001:
+			quiet_dir = quiet_dir.normalized()
+		else:
+			quiet_dir = Vector3.FORWARD
+		gib.linear_velocity = quiet_dir * launch_speed
+		gib.angular_velocity = Vector3(
+			_rng.randf_range(-0.8, 0.8),
+			_rng.randf_range(-0.8, 0.8),
+			_rng.randf_range(-0.8, 0.8)
+		)
 	else:
 		var launch_dir := direction.normalized()
 		if launch_dir.length_squared() > 0.000001:
@@ -620,6 +882,7 @@ func _spawn(
 	_budget.track(gib, String(options.get("kind", "")) == "limb")
 	if bool(options.get("emit_burst", false)) and _target.blood:
 		_target.blood.spawn_gib_burst(spawn_center, direction)
+	return gib
 
 
 ## The torso's own segment: the facade is the one owner of the rig's torso
