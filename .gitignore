@@ -1,0 +1,20 @@
+# Godot 4 import cache and editor state (regenerated on open)
+.godot/
+
+# Local dev snapshots and capture backups
+.backups/
+
+# Freebuff workspace metadata
+.freebuff/
+.cloud-attachments/
+
+# Exported builds
+/build/
+
+# Headless probe scenes/scripts
+.tmp_*
+
+# OS cruft
+.DS_Store
+Thumbs.db
+desktop.ini

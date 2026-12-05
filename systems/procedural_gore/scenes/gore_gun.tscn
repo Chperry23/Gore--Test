@@ -1,0 +1,41 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://systems/procedural_gore/scripts/gore_gun.gd" id="1_gun"]
+[ext_resource type="PackedScene" path="res://systems/procedural_gore/assets/gun/rifle.glb" id="2_rifle"]
+[ext_resource type="AudioStream" path="res://systems/procedural_gore/assets/sfx/rifle_shot.wav" id="3_report"]
+
+[node name="GoreGun" type="Node3D" node_paths=PackedStringArray("view_model", "muzzle")]
+script = ExtResource("1_gun")
+view_model = NodePath("ViewModel")
+muzzle = NodePath("ViewModel/Rifle/Muzzle")
+automatic = true
+damage = 40.0
+impulse = 7.4
+fire_interval = 0.1
+muzzle_speed = 170.0
+projectile_gravity = 19.6
+spread_degrees = 0.6
+tracer_width = 0.006
+recoil_kick = 0.056
+recoil_rotation_degrees = 3.6
+recoil_recovery = 12.0
+camera_shake = 0.008
+flash_size = 0.05
+flash_energy = 4.5
+flash_light_energy = 3.5
+shot_volume_db = 0.0
+shot_pitch_min = 0.94
+shot_pitch_max = 1.06
+shot_max_distance = 48.0
+eject_shell = true
+shot_sound = ExtResource("3_report")
+
+[node name="ViewModel" type="Node3D" parent="."]
+position = Vector3(0.235, -0.19, -0.43)
+rotation = Vector3(0, -0.035, 0)
+scale = Vector3(0.72, 0.72, 0.72)
+
+[node name="Rifle" parent="ViewModel" instance=ExtResource("2_rifle")]
+
+[node name="Muzzle" type="Marker3D" parent="ViewModel/Rifle"]
+position = Vector3(0, 0.0055, -0.295)

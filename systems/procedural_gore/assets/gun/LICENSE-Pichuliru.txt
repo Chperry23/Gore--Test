@@ -1,0 +1,9 @@
+Flat Guns East
+Author: Pichuliru
+Source: https://opengameart.org/content/cc0-flat-guns-east
+
+License: CC0 1.0 Universal (Public Domain Dedication)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The rifle model in this folder (rifle.glb) is from the Flat Guns East
+asset pack. It is bundled for the procedural gore test room.

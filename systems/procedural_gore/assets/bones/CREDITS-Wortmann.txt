@@ -1,0 +1,29 @@
+This document is for informational purposes only.
+If redistributing this archive, please include this file so that others may benefit from 
+the information included herein.
+
+All included files are, or have previously been, released into the public domain - CC0
+No credit is required.
+
+dungeon_skull_bone_debris_1.blend - https://opengameart.org/content/ - Paul_Wortmann - cc0
+Included is the blend file, as well as obj exports of each piece.
+
+The bone is derived from:
+(It is modified, mostly scale, rotation and UVs.)
+https://opengameart.org/content/poorly-made-bone    - Ouren - cc0
+
+The skull is derived from:
+(It has been modified into a low polly version, the origional has a lot more pollygons,
+detail and is of much higher quality.)
+https://opengameart.org/content/human-skull-0       - CDmir - cc0
+
+The textures were extracted from:
+(They have been modified. The skull as well as the bone uses them.)
+https://opengameart.org/content/human-skull-0       - CDmir - cc0
+
+Preview image 1:
+*The floor is not included, however the texture used is a modified form of:
+https://opengameart.org/content/medivel-stone-floor
+
+Preview image 2:
+Blender 2.79b

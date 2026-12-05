@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://systems/procedural_gore/tools/harness/ragdoll_check.gd" id="1_driver"]
+
+[node name="RagdollCheck" type="Node3D"]
+script = ExtResource("1_driver")

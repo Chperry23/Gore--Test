@@ -1,0 +1,67 @@
+# Current measured gates (2026-12-04, final pass)
+host=win32 Godot 4.7.2.stable
+seed=20261202
+
+$ godot --headless --path . --quit
+exit=0
+
+$ ... -- check parts
+PARTS watertight boundary=23275 pairs=9882 unmatched=3510 surfaces=6
+PARTS lining=3 body_lining=3 gib_lining=0 gibs=1 dish=0.0978 inside=false tested=3617 outside=155 ok=false
+PARTS FAILED (fixed 1-in-11 census sample, tested=3617 of 39777 lining points; no cull, no tolerance widening, no seam exception; six closures measured and reverted)
+# two-stage closed solid from the earlier pass: watertight boundary=25659 pairs=12017 unmatched=1624 surfaces=6, tested=4437 outside=199, cap OK, reverted
+
+$ ... -- check cap
+CAP_CHECK plane_y=1.5196 lid_y=1.5216 core_hidden=true core_top=1.4513 dish_radius=0.0978 cap_flat=true lid_on_plane=true cap_radius=0.0849
+CAP_CHECK OK
+
+$ ... -- check weapons / look standoff
+WEAPONS CHECK OK; STANDOFF health=510->448 max=510 damaged=true alive=true
+
+$ ... -- look settle / look joints / look impulse
+SETTLE first_quiet=197 asleep=20/20 speed=0.0000 spin=0.0000 lowest=0.0350 ok=true; JOINTS shoulder=49.8 elbow=44.9 neck=11.8 hip=58.2; IMPULSE head=0.752 neck=0.670 hips=0.567
+
+$ ... -- look pieces
+pieces gib kind=limb size=0.355,0.393,0.365 name=Gib surfaces=2 cap_aabb=0.237,0.232,0.059
+pieces gib kind=limb size=0.688,0.740,0.700 name=Gib surfaces=3 cap_aabb=0.295,0.259,0.217
+pieces gib kind=limb size=0.541,0.614,0.640 name=@RigidBody3D@397 surfaces=3 cap_aabb=0.275,0.196,0.231
+pieces gib kind=limb size=0.631,0.865,1.130 name=@RigidBody3D@443 surfaces=3 cap_aabb=0.533,0.565,0.415
+pieces gib kind=limb size=1.022,0.967,0.607 name=@RigidBody3D@491 surfaces=3 cap_aabb=0.456,0.484,0.427
+pieces gib kind=limb size=0.637,0.535,0.620 name=@RigidBody3D@539 surfaces=2 cap_aabb=0.425,0.250,0.428
+# the head gib's own (mesh-local) extents from look outside head: 0.239 x 0.299 x 0.233 m, surfaces=2
+
+$ ... -- look outside head
+OUTSIDE head severed_dish=0.0978
+  gibpart Gib kind=limb pos=-0.060,1.742,0.010
+    part @MeshInstance3D@224    local=(0.238747, 0.29937, 0.2328) world=(0.374879, 0.408198, 0.377602) at=(-0.060321, 1.741827, 0.009552)
+    part CutCap                 local=(0.169174, 0.003844, 0.16982) world=(0.235942, 0.229105, 0.073563) at=(-0.060321, 1.741827, 0.009552)
+
+$ ... -- look sheet
+SHEET_DONE rows=33 dir=res://systems/procedural_gore/.backups/ragdoll-captures/sheet_2026-12-04 settle_wait=150
+# row 15 head cut close-up (3/4: silhouette and cut face), row 28 blast close-up,
+# row 07 shotgun pattern (tracer hidden); montage 3x11 kept as contact_sheet.png
+# across a re-capture (only stale numbered stills are cleared)
+# the red shape at the cut frame's lower-left is a floor blood pool decal, not a
+# piece: SHEET cut decal=@MeshInstance3D@555 at=(0.76,0.008,2.36) scale=(0.3,0.287,1.0)
+# (three pools, all y=0.008; the piece stays visible alone)
+
+$ python tools/contact_sheet.sh <sheet dir>
+contact_sheet: wrote <sheet dir>/contact_sheet.png from 33 manifest rows
+
+$ python tools/check_blast_pixels.py --crop 440,140,400,420 28_frag_blast_close.png 27_frag_blast_ref.png
+BLAST_PIXELS fire=2446 smoke=18946 fire_centroid=803.9,470.1 smoke_centroid=601.4,198.6 crop=440,140,400,420
+BLAST_PIXELS separation=338.6px
+# an earlier run of the same row read fire=290 smoke=29174 separation=99.0px (wall-clock timing)
+# all nine behaviour gates re-ran after the blast spec refactor: identical numbers
+$ python tools/check_blast_pixels.py --crop 0,120,760,460 30_frag_after_wide.png 31_frag_after_ref.png
+BLAST_PIXELS fire=1855 smoke=8559 fire_centroid=406.7,489.5 smoke_centroid=299.6,457.2 crop=0,120,760,460
+BLAST_PIXELS separation=111.9px
+
+$ ... -- look burst
+BURST headless=unsupported (a still needs a window)
+
+parser: gore_body_geometry.gd 0, gore_grenade.gd 0, gore_dummy.gd 0, gore_gun.gd 0,
+  gore_gib_presentation.gd 0, gore_stump_geometry.gd 0, ragdoll_check.gd 0
+
+# the windowed game was launched from source before this pass's head/blast change; a restart is needed to see it in-game
+LAUNCH earlier source run, log clean, no script errors

@@ -1,0 +1,24 @@
+Gunshot recordings
+==================
+
+rifle_shot.wav, shotgun_shot.wav and smg_shot.wav are trimmed
+excerpts from The Free Firearm Sound Library, released CC0 1.0
+(public domain dedication):
+
+  https://opengameart.org/content/the-free-firearm-sound-library
+  https://github.com/buddingmonkey/FreeFirearmsSFXLibrary
+  https://creativecommons.org/publicdomain/zero/1.0/
+
+Source takes used:
+  rifle_shot.wav    <- Prepared SFX/AK-47/C_29P.wav   (first shot, 0.45 s)
+  shotgun_shot.wav  <- Prepared SFX/Model 12/K_22P.wav (first shot, 0.60 s)
+  smg_shot.wav      <- Prepared SFX/PPSh/P_22P.wav    (first shot, 0.34 s)
+
+The takes were converted from 96 kHz 24-bit stereo to 44.1 kHz
+mono 16-bit and given a 50 ms fade-out so they can be committed as
+small one-shot assets. No other processing (no compression, no
+reverb, no pitch shift) was applied to the files; the game applies
+only playback pitch jitter.
+
+The library's recordings are field takes, not a sample-pack mix;
+the files here are excerpts, not the complete library.

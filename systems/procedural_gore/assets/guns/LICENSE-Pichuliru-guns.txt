@@ -1,0 +1,27 @@
+Weapon display models
+=====================
+
+Shotgun_Pump_East.glb, SMG_Compact_East.glb and Frag_East.glb
+are by Pichuliru.
+
+Flat Guns East (the pack the project's existing assets/gun/rifle.glb
+came from; it is the Rifle_Assault_East model in that pack):
+  https://opengameart.org/content/cc0-flat-guns-east
+
+Flat Grenades (the Frag_East model):
+  https://opengameart.org/content/cc0-flat-grenades
+
+Both OpenGameArt pages license the packs CC0 1.0 (public domain
+dedication):
+  https://creativecommons.org/publicdomain/zero/1.0/
+
+The models were downloaded through the CC0 fps-asset-kit mirror:
+  https://github.com/petroulacl/fps-asset-kit
+
+One third-party credits page lists an itch.io copy of the Flat Guns
+East pack as CC BY 4.0. The project sources the files from the
+OpenGameArt CC0 release and records the attribution here regardless,
+so the provenance is unambiguous.
+
+No modifications were made to the meshes; they are displayed and
+held at runtime by the game's view-model and rack code.

@@ -1,0 +1,18 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://systems/procedural_gore/scripts/gore_grenade.gd" id="1_grenade"]
+[ext_resource type="PackedScene" path="res://systems/procedural_gore/assets/guns/Frag_East.glb" id="2_model"]
+[ext_resource type="AudioStream" path="res://systems/procedural_gore/assets/sfx/shotgun_shot.wav" id="3_report"]
+
+[sub_resource type="SphereShape3D" id="SphereShape_grenade"]
+radius = 0.062
+
+[node name="GoreGrenade" type="RigidBody3D"]
+script = ExtResource("1_grenade")
+explosion_sound = ExtResource("3_report")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("SphereShape_grenade")
+
+[node name="Fragment" parent="." instance=ExtResource("2_model")]
+scale = Vector3(1.0, 1.0, 1.0)
