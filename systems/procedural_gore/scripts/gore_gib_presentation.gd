@@ -104,6 +104,97 @@ func spawn_chunk(
 	)
 
 
+## Debris that grows with repeated hits. `chunks` stays at 1–3. Bone follows
+## the meat, and the heart and the other insides only when `open_torso` is set.
+## A first sever does not call this.
+func spawn_progressive_debris(
+	origin: Vector3,
+	direction: Vector3,
+	launch_speed: float,
+	chunks: int,
+	expose_bone: bool,
+	long_bone: bool,
+	open_torso: bool
+) -> void:
+	var shot := direction
+	if shot.length_squared() < 0.000001:
+		shot = Vector3.UP
+	shot = shot.normalized()
+	for i in maxi(chunks, 0):
+		var side := Vector3(
+			_rng.randf_range(-0.3, 0.3),
+			_rng.randf_range(0.05, 0.3),
+			_rng.randf_range(-0.3, 0.3)
+		)
+		var chunk_dir := (shot + side).normalized()
+		var built: Dictionary = _builder.build_chunk(_rng)
+		spawn_chunk(
+			built["mesh"],
+			origin + side * 0.04,
+			built["points"],
+			chunk_dir,
+			launch_speed * _rng.randf_range(0.85, 1.1),
+			_chunk_material,
+			true,
+			"chunk",
+			true
+		)
+	if expose_bone:
+		spawn_built(
+			_builder.build_bone_chip(_rng),
+			origin,
+			(shot + Vector3.UP * 0.25).normalized(),
+			launch_speed * 0.9,
+			_bone_material,
+			false
+		)
+	if long_bone:
+		spawn_built(
+			_builder.build_long_bone(_rng),
+			origin,
+			(shot + Vector3.UP * 0.15).normalized(),
+			launch_speed * 0.85,
+			_bone_material,
+			false
+		)
+	if not open_torso:
+		return
+	spawn_built(
+		_builder.build_heart(),
+		origin,
+		(shot + Vector3.UP * 0.35).normalized(),
+		launch_speed,
+		_organ_material,
+		true,
+		"organ"
+	)
+	spawn_built(
+		_builder.build_lungs(),
+		origin,
+		(shot + Vector3(0.2, 0.3, 0.0)).normalized(),
+		launch_speed * 0.95,
+		_organ_material,
+		true,
+		"organ"
+	)
+	spawn_built(
+		_builder.build_rib(),
+		origin,
+		(shot + Vector3(-0.15, 0.2, 0.1)).normalized(),
+		launch_speed * 0.9,
+		_bone_material,
+		false
+	)
+	spawn_built(
+		_builder.build_vertebra(),
+		origin,
+		(shot + Vector3.UP * 0.2).normalized(),
+		launch_speed * 0.85,
+		_bone_material,
+		false
+	)
+
+
 ## Secondary debris from a sever. `region` picks the hard piece: a skull from
 ## the head, a femur from the limbs. Meat chunks stay procedural so the
 ## count can vary without a draw-call cost per variant. `cut_frame` and

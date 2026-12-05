@@ -2320,8 +2320,59 @@ func _probe_read() -> bool:
 		]
 	)
 	await _read_shot(media, "gore-torso-kill.png", _sheet_body_center(), Vector3(2.2, 1.5, 2.8))
+	await _read_progression(media)
 	print("READ_STILLS_DONE")
 	return true
+
+
+## First hit, third hit, and an opened torso. Shots are spaced so each one
+## counts; a same-frame volley would stay a single hit.
+func _read_progression(media: String) -> void:
+	var body := dummy as GoreDummy
+	room.call("reset_lab")
+	await _wait_physics_frames(4)
+	body.seed_run(20261202)
+	body.apply_shot(
+		_sheet_bone(&"Spine1"), Vector3(0, 0, 1), Vector3(0, 0, -1),
+		40.0, 7.4, &"torso", &"Spine1", false
+	)
+	await _wait_physics_frames(6)
+	print(
+		"READ first health=%.0f ragdoll=%s gibs=%d"
+		% [body.get_total_health(), str(body.is_ragdoll_active()), _sheet_gib_count()]
+	)
+	await _read_shot(media, "gore-first-hit.png", _sheet_bone(&"Spine1"), Vector3(0.85, 0.28, 1.35))
+	for _shot_index in 2:
+		await _wait_physics_frames(4)
+		body.apply_shot(
+			_sheet_bone(&"Spine1"), Vector3(0, 0, 1), Vector3(0, 0, -1),
+			40.0, 7.4, &"torso", &"Spine1", false
+		)
+	await _wait_physics_frames(8)
+	print(
+		"READ third health=%.0f ragdoll=%s gibs=%d"
+		% [body.get_total_health(), str(body.is_ragdoll_active()), _sheet_gib_count()]
+	)
+	await _read_shot(media, "gore-third-hit.png", _sheet_bone(&"Spine1"), Vector3(0.9, 0.32, 1.4))
+	room.call("reset_lab")
+	await _wait_physics_frames(4)
+	body.seed_run(20261202)
+	for _shot_index in 5:
+		body.apply_shot(
+			_sheet_bone(&"Spine1"), Vector3(0, 0, 1), Vector3(0, 0, -1),
+			40.0, 7.4, &"torso", &"Spine1", false
+		)
+		await _wait_physics_frames(4)
+	await _wait_physics_frames(12)
+	print(
+		"READ opened health=%.0f dead=%s ragdoll=%s severed=%s gibs=%d"
+		% [
+			body.get_total_health(), str(bool(body.get("_dead"))),
+			str(body.is_ragdoll_active()), str(body.is_region_severed(&"torso")),
+			_sheet_gib_count(),
+		]
+	)
+	await _read_shot(media, "gore-opened-torso.png", _sheet_body_center(), Vector3(1.6, 0.9, 2.1))
 
 
 func _read_shotgun(media: String) -> void:

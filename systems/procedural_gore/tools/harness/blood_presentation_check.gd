@@ -85,14 +85,22 @@ func run(host: Node) -> bool:
 	if dummy.get_region_damage(&"torso") >= 190.0:
 		_fails.append("pellets crossed torso health")
 	# The rifle puff from this life may still be alive. The nine pellets are
-	# one more puff, not nine bursts and not a gib.
+	# one more puff and the torso's second hit: one chunk, not nine bursts.
 	if _emitters(blood) > 2:
 		_fails.append("pellets_t2 emitter bursts=%d" % _emitters(blood))
-	if _gibs(dummy) != 0:
-		_fails.append("pellets_t2 gibs=%d" % _gibs(dummy))
+	if _gibs(dummy) != 1:
+		_fails.append("pellets_t2 gibs=%d, the second torso hit is one chunk" % _gibs(dummy))
 	await _frames(host, 45)
 	_snap(dummy, blood, "pellets_t47", severed_regions)
-	_expect_clean("pellets_t47", dummy, blood, 326.0)
+	if absf(dummy.get_total_health() - 326.0) > 0.05:
+		_fails.append("pellets_t47 health")
+	if bool(dummy.get("_dead")) or dummy.is_ragdoll_active():
+		_fails.append("pellets_t47 dropped the body")
+	if float(blood.get("_bleed_time_left")) > 0.0:
+		_fails.append("pellets_t47 bleed")
+	# The second hit's chunk may lay one pool when it lands. The shots themselves do not.
+	if _pools(blood) > 1:
+		_fails.append("pellets_t47 floor pools=%d" % _pools(blood))
 
 	var before_arm_pools := _pools(blood)
 	var arm := _shot(
@@ -113,8 +121,8 @@ func run(host: Node) -> bool:
 		_fails.append("arm_t0 sever did not add a floor pool")
 	if float(blood.get("_bleed_time_left")) <= 0.0:
 		_fails.append("arm_t0 sever did not start bleeding")
-	if _gibs(dummy) != 1:
-		_fails.append("arm_t0 gibs=%d, a sever is one limb" % _gibs(dummy))
+	if _gibs(dummy) != 2:
+		_fails.append("arm_t0 gibs=%d, a first sever adds the limb to the one chunk" % _gibs(dummy))
 	if not _has_cap(dummy, "left_arm"):
 		_fails.append("arm_t0 no retained cap")
 	var arm_pools := _pools(blood)
@@ -138,8 +146,8 @@ func run(host: Node) -> bool:
 	# that pool instead of laying a second one.
 	if head_pools < 1 or head_pools > arm_pools + 1:
 		_fails.append("head_t2 pools=%d after arm pools=%d" % [head_pools, arm_pools])
-	if _gibs(dummy) != 2:
-		_fails.append("head_t2 gibs=%d, the kill adds the head and nothing else" % _gibs(dummy))
+	if _gibs(dummy) != 3:
+		_fails.append("head_t2 gibs=%d, the kill adds the head to the chunk and the limb" % _gibs(dummy))
 	await _frames(host, 45)
 	_snap(dummy, blood, "serious_t47", severed_regions)
 	if float(blood.get("_bleed_time_left")) <= 0.0:

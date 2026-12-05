@@ -366,6 +366,10 @@ var _flinch_base := Quaternion.IDENTITY
 var _flinch_bend := Quaternion.IDENTITY
 var _flinch_direction := Vector3.FORWARD
 var _flinch_region: StringName = &"torso"
+## Hits on a region, and the physics frame of the latest one. A volley that
+## lands within two frames is one hit, so nine pellets do not each open the chest.
+var _region_hits: Dictionary = {}
+var _region_hit_frame: Dictionary = {}
 
 func _ready() -> void:
 	_adopt_profile()
@@ -751,6 +755,8 @@ func apply_shot(
 			wound_radius,
 			max_bullet_wounds
 		)
+	if not world_surface:
+		_spawn_progressive_debris(region, hit_position, hit_normal, direction, applied_damage)
 	if not was_dead:
 		hit_received.emit(
 			region, applied_damage, get_region_damage(region), _total_health, severed
@@ -765,6 +771,61 @@ func apply_shot(
 		"severed": severed,
 		"dead": _dead,
 	}
+
+
+## One impact on a region. Pellets that land within two physics frames share it.
+## Returns the hit number, or -1 when this shot is part of a volley already counted.
+func _note_region_hit(region: StringName) -> int:
+	var key := String(region)
+	var frame := Engine.get_physics_frames()
+	var previous := int(_region_hit_frame.get(key, -999))
+	if _region_hits.has(key) and frame - previous <= 2:
+		return -1
+	var count := int(_region_hits.get(key, 0)) + 1
+	_region_hits[key] = count
+	_region_hit_frame[key] = frame
+	return count
+
+
+## The first hit on a region is a wound. Later hits add meat, then bone, then
+## the torso's organs once that region is open. A first sever is the limb
+## alone: this never emits the old 4–7 chunk dump.
+func _spawn_progressive_debris(
+	region: StringName,
+	hit_position: Vector3,
+	hit_normal: Vector3,
+	direction: Vector3,
+	applied_damage: float
+) -> void:
+	if _gib_presentation == null:
+		return
+	var hits := _note_region_hit(region)
+	if hits <= 1:
+		return
+	var limit := maxf(float(region_health.get(String(region), 100.0)), 1.0)
+	var open_before := clampf((get_region_damage(region) - applied_damage) / limit, 0.0, 1.0)
+	var open_now := clampf(get_region_damage(region) / limit, 0.0, 1.0)
+	# Each later hit adds the next layer only. The pieces already out stay.
+	var chunks := 1
+	var expose_bone := hits == 3
+	var long_bone := false
+	var open_torso := false
+	if region == &"torso" and open_now >= 1.0:
+		chunks = 1
+		long_bone = true
+		open_torso = true
+		expose_bone = false
+	elif region == &"torso" and open_before >= 0.7:
+		long_bone = true
+		chunks = 0
+	var out_dir := direction
+	if hit_normal.length_squared() > 0.000001:
+		out_dir = hit_normal.normalized() * 0.75 + direction.normalized() * 0.35
+	if out_dir.length_squared() < 0.000001:
+		out_dir = Vector3.UP
+	_gib_presentation.spawn_progressive_debris(
+		hit_position, out_dir.normalized(), 2.0, chunks, expose_bone, long_bone, open_torso
+	)
 
 func reset_dummy() -> void:
 	_settle.restore_settings()
@@ -786,6 +847,8 @@ func reset_dummy() -> void:
 	_burst_triggered = false
 	_injured_left = 0.0
 	_flinch_bone = -1
+	_region_hits.clear()
+	_region_hit_frame.clear()
 	_push_budget = 1.0
 	_pending_pushes.clear()
 	mesh_instance.mesh = _original_mesh
