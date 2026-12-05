@@ -68,7 +68,8 @@ func spawn_limb(
 		launch_speed,
 		{
 			"trail": true,
-			"emit_burst": true,
+			# The capped limb is the sever. A blood burst on the piece hides it.
+			"emit_burst": false,
 			"overlay": true,
 			"material": _gib_skin_material,
 			"kind": "limb",

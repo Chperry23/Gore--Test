@@ -257,6 +257,72 @@ func spawn_impact(
 		spawn_spray_marks(position, normal, direction, int(clampf(8.0 + damage * 0.12, 8.0, 14.0)))
 
 
+## Ordinary hit. One tight cone along the shot, no floor decals. A rifle is
+## one of these; a shotgun pellet is the same puff, so the pattern is the count.
+func spawn_directional_puff(
+	position: Vector3, normal: Vector3, direction: Vector3, damage: float
+) -> void:
+	if blood_particles_per_hit <= 0:
+		return
+	var amount := 8
+	if damage >= 35.0:
+		amount = 11
+	_emit_particles(
+		"BloodPuff",
+		position,
+		normal,
+		{
+			"amount": amount,
+			"lifetime": 0.28,
+			"randomness": 0.35,
+			"spread": 14.0,
+			"velocity_min": 1.6,
+			"velocity_max": 3.4,
+			"gravity": Vector3(0.0, -9.8, 0.0),
+			"damping_min": 0.35,
+			"damping_max": 0.9,
+			"scale_min": 0.35,
+			"scale_max": 0.65,
+			"offset": 0.02,
+			"spray_direction": _spray_direction(normal, direction),
+			"align_y": true,
+		},
+		_blood_particle_mesh,
+		_blood_particle_material,
+		_blood_particle_color_ramp
+	)
+
+
+## Socket mist for a cut. The detached limb and its cap are the sever.
+func spawn_cut_puff(position: Vector3, normal: Vector3, direction: Vector3) -> void:
+	if blood_particles_per_hit <= 0:
+		return
+	_emit_particles(
+		"CutPuff",
+		position,
+		normal,
+		{
+			"amount": 6,
+			"lifetime": 0.34,
+			"randomness": 0.4,
+			"spread": 22.0,
+			"velocity_min": 1.1,
+			"velocity_max": 2.6,
+			"gravity": Vector3(0.0, -9.8, 0.0),
+			"damping_min": 0.4,
+			"damping_max": 1.0,
+			"scale_min": 0.4,
+			"scale_max": 0.75,
+			"offset": 0.02,
+			"spray_direction": _spray_direction(normal, direction),
+			"align_y": true,
+		},
+		_blood_particle_mesh,
+		_blood_particle_material,
+		_blood_particle_color_ramp
+	)
+
+
 ## A sever is a bigger burst plus a short, translucent mist.
 func spawn_sever_effect(position: Vector3, normal: Vector3, direction: Vector3) -> void:
 	spawn_impact(position, normal, direction, 90.0, true)

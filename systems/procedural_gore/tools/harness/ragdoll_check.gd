@@ -64,6 +64,8 @@ func _ready() -> void:
 		weapon_slot = int(args[2])
 	elif args.size() >= 2 and args[0] == "check" and args[1] == "weapons":
 		mode = "weapons"
+	elif args.size() >= 2 and args[0] == "check" and args[1] == "blood-presentation":
+		mode = "blood-presentation"
 	elif args.size() >= 2 and args[0] == "check" and args[1] == "standoff":
 		mode = "standoff"
 	elif args.size() >= 2 and args[0] == "check" and args[1] == "cap":
@@ -129,7 +131,7 @@ func _physics_process(_delta: float) -> void:
 			custom_started = true
 			_run_weapon_mode()
 		return
-	if mode == "neck" or mode == "cap" or mode == "attach" or mode == "torso" or mode == "pieces" or mode == "parts" or mode == "parts_view" or mode == "outside" or mode == "rack" or mode == "gun" or mode == "weapons" or mode == "standoff" or mode == "wall" or mode == "joints" or mode == "impulse" or mode == "reaction" 	or mode == "ai" or mode == "rig" or mode == "fpbody" or mode == "bake" or mode == "sheet" or mode == "movie":
+	if mode == "neck" or mode == "cap" or mode == "attach" or mode == "torso" or mode == "pieces" or mode == "parts" or mode == "parts_view" or mode == "outside" or mode == "rack" or mode == "gun" or mode == "weapons" or mode == "standoff" or mode == "wall" or mode == "joints" or mode == "impulse" or mode == "reaction" 	or mode == "ai" or mode == "rig" or mode == "fpbody" or mode == "bake" or mode == "sheet" or mode == "movie" or mode == "blood-presentation":
 		if frame >= 3 and not custom_started:
 			custom_started = true
 			_run_weapon_mode()
@@ -460,6 +462,12 @@ func _run_weapon_mode() -> void:
 		failed = not (await _probe_sheet(true))
 	elif mode == "movie":
 		failed = not (await _probe_sheet(false))
+	elif mode == "blood-presentation":
+		var blood_probe: Node = load(
+			"res://systems/procedural_gore/tools/harness/blood_presentation_check.gd"
+		).new()
+		add_child(blood_probe)
+		failed = not await blood_probe.run(self)
 	else:
 		failed = not (await _check_weapons())
 	get_tree().quit(1 if failed else 0)

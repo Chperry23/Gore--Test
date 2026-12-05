@@ -634,15 +634,32 @@ func apply_shot(
 	_apply_bullet_push(
 		region, bone_name, hit_position, direction, impulse, applied_damage, not was_ragdolled
 	)
+	# A wound is a short directional puff plus the bone-space mark. A floor
+	# pool and the bleed window belong to a sever or an elimination. One pool
+	# per serious hit: a burst that is about to run already emits its own.
+	var torso_limit := float(region_health.get("torso", 190.0))
+	var torso_crossed := get_region_damage(&"torso") >= torso_limit
+	var health_after := 0.0 if torso_crossed else _total_health
+	var becomes_dead := (
+		not _dead and (health_after <= 0.0 or (region == &"head" and severed))
+	)
+	var will_burst := (
+		becomes_dead
+		and lethal_torso_burst
+		and region == &"torso"
+		and health_after <= 0.0
+		and not _burst_triggered
+	)
+	var serious := severed or becomes_dead
 	if blood:
-		blood.start_bleeding(_bleed_anchor())
 		if not severed:
-			blood.spawn_impact(hit_position, hit_normal, direction, applied_damage, false)
-		blood.spawn_pool_below(hit_position)
+			blood.spawn_directional_puff(hit_position, hit_normal, direction, applied_damage)
+		if serious:
+			blood.start_bleeding(_bleed_anchor())
+			if not will_burst:
+				blood.spawn_pool_below(hit_position)
 		if world_surface:
 			blood.spawn_world_splat(hit_position, hit_normal, _rng.randf_range(0.3, 0.6), direction)
-		else:
-			blood.spawn_back_spray(hit_position, direction)
 	if not world_surface and not severed and wound_enabled and blood:
 		blood.add_bullet_wound(
 			skeleton,
@@ -1304,7 +1321,9 @@ func _sever_region(
 	_free_severed_physical_bones(bone_set)
 	var cut_velocity := direction * 1.7
 	if blood:
-		blood.spawn_sever_effect(hit_position, hit_normal, cut_velocity.normalized())
+		# The capped limb is the sever. A short socket puff marks the cut
+		# without a blood cloud; the shot lays the one floor pool.
+		blood.spawn_cut_puff(hit_position, hit_normal, cut_velocity.normalized())
 	limb_severed.emit(region)
 	return true
 
