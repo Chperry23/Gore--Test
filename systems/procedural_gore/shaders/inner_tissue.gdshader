@@ -16,6 +16,13 @@ uniform float wetness : hint_range(0.0, 1.0) = 0.92;
 // Capture-only varnish switch, matching the gib shaders' dry/wet A/B.
 uniform float wet_boost : hint_range(0.0, 1.0) = 1.0;
 uniform float fat_amount : hint_range(0.0, 1.0) = 0.50;
+// Same opening as the garment shader. Count 0 keeps a stump cap solid.
+uniform int wound_count = 0;
+uniform vec3 wound_center_0 = vec3(0.0);
+uniform vec3 wound_center_1 = vec3(0.0);
+uniform float wound_hole_radius = 0.10;
+
+varying vec3 gore_world_pos;
 
 
 float hash(vec2 p) {
@@ -47,7 +54,21 @@ float fbm(vec2 p) {
 }
 
 
+void vertex() {
+	gore_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+
 void fragment() {
+	if (wound_count > 0) {
+		float nearest = distance(gore_world_pos, wound_center_0);
+		if (wound_count > 1) {
+			nearest = min(nearest, distance(gore_world_pos, wound_center_1));
+		}
+		if (nearest < wound_hole_radius) {
+			discard;
+		}
+	}
 	vec2 p = (UV - vec2(0.5)) * 2.0;
 	float d = clamp(length(p), 0.0, 1.0);
 	float angle = atan(p.y, p.x);

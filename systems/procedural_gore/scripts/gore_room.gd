@@ -85,6 +85,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				help_panel.visible = _help_visible
 		elif key_event.keycode == KEY_E:
 			_take_from_rack()
+		elif key_event.keycode >= KEY_5 and key_event.keycode <= KEY_8:
+			if dummy:
+				dummy.set_gore_style(key_event.keycode - KEY_5)
+				_refresh_weapon_label()
+				if status_label:
+					status_label.text = dummy.gore_style_name() + "\nLMB fire  ·  5-8 gore  ·  R reset"
 
 
 ## The room-level G action. The keyboard handler and the `gburst` harness both
@@ -168,15 +174,23 @@ func _take_from_rack() -> void:
 		equip_weapon(slot)
 
 
-func _on_weapon_changed(_index: int, weapon_name: String) -> void:
-	if weapon_label:
-		weapon_label.text = weapon_name
+func _on_weapon_changed(_index: int, _weapon_name: String) -> void:
+	_refresh_weapon_label()
 
 
 func _refresh_weapon_label() -> void:
-	if weapon_label == null or arsenal == null:
+	if weapon_label == null:
 		return
-	weapon_label.text = arsenal.active_weapon_name()
+	var gun := ""
+	if arsenal:
+		gun = arsenal.active_weapon_name()
+	var gore := ""
+	if dummy:
+		gore = dummy.gore_style_name()
+	if gore == "":
+		weapon_label.text = gun
+	else:
+		weapon_label.text = gun + "\n" + gore
 
 
 func _on_dummy_reset() -> void:
