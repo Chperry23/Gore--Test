@@ -300,10 +300,11 @@ func _install_audio_limiter() -> void:
 
 ## Compiles every gore shader before the first shot. A shader variant is only
 ## built the first time it is drawn, with the mesh, skin and lights it is drawn
-## with, so a quad alone does not cover a skinned wound interior or the blood
-## decal pool. For a few frames a small camera that sees the whole arena draws
-## one guard's hidden muscle and anatomy, the skeleton body's hidden insides and
-## cloth, and one blood decal and mist quad on a layer the player cannot see.
+## with, so a quad alone does not cover a skinned wound interior or instanced
+## blood. For a few frames a small camera that sees the whole arena draws every
+## target's hidden muscle and anatomy, the skeleton body's insides and cloth, one
+## of each blood pool quad and multimesh, the tracer and the impact particles, on
+## a layer the player's camera leaves out.
 func _start_shader_warmup() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
@@ -371,6 +372,8 @@ func _start_shader_warmup() -> void:
 	if skeleton_gore != null and skeleton_gore.has_method("warmup_materials"):
 		loose.append_array(skeleton_gore.call("warmup_materials"))
 	loose.append(GoreProjectile.shared_tracer_material())
+	# Loose flesh debris uses a triplanar StandardMaterial3D, its own pipeline.
+	loose.append(VisceralAnatomyModel.flesh_chunk_material())
 	for material in loose:
 		var mi := MeshInstance3D.new()
 		mi.mesh = quad

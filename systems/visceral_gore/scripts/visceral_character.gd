@@ -1090,10 +1090,12 @@ func _spawn_impact_meat_chunk(hit_pos: Vector3, hit_normal: Vector3, shot_dir: V
 	var dir := (hit_normal * 0.65 + shot_dir * 0.35 + Vector3(_rng.randf_range(-0.25, 0.25), 0.32, _rng.randf_range(-0.25, 0.25))).normalized()
 	var roll := _rng.randf()
 	var chunk_mesh: Mesh = VisceralAnatomyMeshes.meat_slab(_rng.randi())
-	var chunk_mat: Material = _muscle_mat_solid
-	if roll < 0.30:
+	# Torn meat matches the anatomy model's muscle; a thin strip now and then,
+	# since a lot of them read as worms on the floor.
+	var chunk_mat: Material = VisceralAnatomyModel.flesh_chunk_material()
+	if roll < 0.12:
 		chunk_mesh = VisceralAnatomyMeshes.muscle_strip(_rng.randi())
-	elif roll < 0.50:
+	elif roll < 0.30:
 		chunk_mesh = VisceralAnatomyMeshes.fat_chunk(_rng.randi())
 		chunk_mat = _fat_mat
 	VisceralGib.create_simple(

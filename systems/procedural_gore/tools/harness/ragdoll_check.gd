@@ -663,9 +663,10 @@ func _check_weapons() -> bool:
 	# rack, look at the pump, and take it through the room's own handler.
 	player.global_position = Vector3(0.39, 0.95, 8.4)
 	player.rotation.y = PI
-	player_cam.rotation.x = -0.20
+	_aim_player(player, -0.20)
 	player_cam.make_current()
 	await _wait_physics_frames(2)
+	_aim_player(player, -0.20)
 	var wall := room.get("gun_wall") as GoreGunWall
 	var rack_slot := wall.slot_under_aim(player_cam) if wall != null else -1
 	if rack_slot != 1:
@@ -693,7 +694,7 @@ func _check_weapons() -> bool:
 		print("KEY EQUIP 3 -> slot 2")
 	player.global_position = Vector3(0.0, 0.95, 7.2)
 	player.rotation.y = 0.0
-	player_cam.rotation.x = 0.0
+	_aim_player(player, 0.0)
 	room.call("reset_lab")
 	await _wait_physics_frames(2)
 	for slot in 4:
@@ -704,7 +705,7 @@ func _check_weapons() -> bool:
 		player_cam.make_current()
 		# Every shot is aimed at the torso, except the grenade: a frag is
 		# thrown slightly down so its 2.8 s fuse ends near the target.
-		player_cam.rotation.x = -0.45 if slot == 2 else -0.06
+		_aim_player(player, -0.45 if slot == 2 else -0.06)
 		print("  aim cam=%s fwd=%s active=%s" % [player_cam.global_position, -player_cam.global_transform.basis.z, arsenal.call("active_weapon_name")])
 		var before := float(dummy.call("get_total_health"))
 		seed(20261202)
@@ -819,7 +820,7 @@ func _check_weapons() -> bool:
 	room.call("equip_weapon", 3)
 	await _wait_physics_frames(2)
 	player_cam.make_current()
-	player_cam.rotation.x = -0.06
+	_aim_player(player, -0.06)
 	for round in 6:
 		arsenal.call("try_fire")
 		await _wait_physics_frames(4)
@@ -3770,3 +3771,12 @@ func _count_group(group: StringName) -> int:
 func _wait_physics_frames(count: int) -> void:
 	for i in count:
 		await get_tree().physics_frame
+
+
+## With physics interpolation the player's camera is top-level: it follows the
+## interpolated body and reads the player's own pitch, so a harness teleport
+## resets the interpolation and sets the pitch where the player reads it.
+func _aim_player(player: Node3D, pitch: float) -> void:
+	player.set("_pitch", pitch)
+	player.reset_physics_interpolation()
+	player.call("_sync_aim")

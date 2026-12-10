@@ -74,3 +74,12 @@ PARTS lining_surface=3 outside=0 tested=473
 PARTS lining_surface=5 outside=0 tested=1473
 PARTS lining=3 body_lining=3 gib_lining=0 gibs=1 dish=0.0978 inside=true tested=3617 outside=0 ok=false
 # ok=false is cover_ok only: dish 0.0978 > 0.085
+
+# 2026-12-10 phase 0 (host=linux Godot 4.7.2.stable, Jolt, seed=20261202)
+$ ... -- check weapons      -> WEAPONS CHECK OK (RACK PICKUP slot=1)
+$ ... -- check standoff     -> STANDOFF health=510->474
+$ ... -- look settle        -> SETTLE first_quiet=146 asleep=20/20 speed=0.0000 spin=0.0000 lowest=0.0342 ok=true
+$ ... -- look joints        -> JOINTS shoulder=62.1 elbow=45.8 neck=29.8 hip=56.1
+$ ... -- look impulse       -> IMPULSE head=0.780 neck=0.675 hips=0.567
+$ ... -- check cap          -> CAP_CHECK OK dish_radius=0.0850 cap_radius=0.0849
+$ ... -- check parts        -> PARTS lining=3 inside=true tested=715 outside=0 ok=true; PARTS OK
