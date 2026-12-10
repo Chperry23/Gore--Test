@@ -4,6 +4,7 @@ extends SceneTree
 ##   godot --headless --path . -s res://systems/procedural_gore/tools/harness/visceral_wound_check.gd -- wounds
 ##   godot --path . -s res://systems/procedural_gore/tools/harness/visceral_wound_check.gd -- stills <dir>
 ##   godot --path . -s res://systems/procedural_gore/tools/harness/visceral_wound_check.gd -- guards <dir>
+##   godot --headless --path . -s res://systems/procedural_gore/tools/harness/visceral_wound_check.gd -- perf
 ##
 ## `wounds` drives the damage dummy through the public `apply_hit` and checks
 ## that repeated rounds in one hole erode deeper, that kinds shape the wound,
@@ -14,6 +15,12 @@ extends SceneTree
 ## `guards` (windowed) photographs the armed guards: the rifle in hand, the rifle
 ## dropping when the right forearm goes, a limp, and a legless guard crawling;
 ## it prints GUARDS lines with the measured outcomes.
+## `perf` (headless: script and physics time per frame; this host has only a
+## software renderer, so draw cost is not measured) plays a heavy fight through the player's
+## own weapons: rifle bursts, close shotgun blasts, machete and sledge swings
+## and a grenade, then a second wave after a reset. It times every frame and
+## fails when the 95th percentile passes PERF_P95_MS or more than
+## PERF_SLOW_SHARE of frames pass 33 ms.
 
 const LAB := "res://systems/visceral_gore/scenes/visceral_lab.tscn"
 
@@ -37,6 +44,10 @@ func _run() -> void:
 	if _dummy == null:
 		print("VWOUND FAILED: no VisceralDummy in the lab")
 		quit(1)
+		return
+	if mode == "perf":
+		await _perf()
+		quit(0 if _failures.is_empty() else 1)
 		return
 	if mode == "guards":
 		await _guards(args[1] if args.size() > 1 else "user://visceral_guards")
@@ -564,3 +575,73 @@ func _guards(dir: String) -> void:
 	cam.global_position = chest1 + Vector3(1.4, 1.1, 1.4)
 	cam.look_at(chest1, Vector3.UP)
 	await _save(dir, "g4b_crawled")
+
+
+const PERF_P95_MS := 24.0
+const PERF_SLOW_SHARE := 0.03
+
+
+func _perf() -> void:
+	var player := _lab.get("player") as Node3D
+	var arsenal: Object = _lab.get("arsenal")
+	(player.get("camera") as Camera3D).make_current()
+	var times: Array[float] = []
+	var worst := {"ms": 0.0, "at": ""}
+	var aim_at := func(target: Vector3, from_dist: float) -> void:
+		var flat := target - player.global_position
+		flat.y = 0.0
+		var away := -flat.normalized() if flat.length_squared() > 0.01 else Vector3.BACK
+		player.global_position = Vector3(target.x, 0.0, target.z) + away * from_dist
+		player.look_at(Vector3(target.x, player.global_position.y, target.z), Vector3.UP)
+		var eye := player.global_position + Vector3(0.0, 1.55, 0.0)
+		player.set("_pitch", atan2(target.y - eye.y, from_dist))
+		player.reset_physics_interpolation()
+		player.call("_sync_aim")
+	var run := func(label: String, frames: int, fire_every: int) -> void:
+		for f in frames:
+			if fire_every > 0 and f % fire_every == 0:
+				arsenal.call("try_fire")
+			var t0 := Time.get_ticks_usec()
+			await process_frame
+			var ms := float(Time.get_ticks_usec() - t0) / 1000.0
+			times.append(ms)
+			if ms > float(worst["ms"]):
+				worst["ms"] = ms
+				worst["at"] = "%s f=%d" % [label, f]
+	for wave in 2:
+		_lab.call("reset_lab")
+		for i in 10:
+			await process_frame
+		var guards: Array = _lab.get("targets")
+		for g in guards:
+			var body := g as Node3D
+			if body == null or not is_instance_valid(body):
+				continue
+			var chest := body.global_position + Vector3(0.0, 1.2, 0.0)
+			aim_at.call(chest, 3.0)
+			player.call("equip_weapon", 0)
+			await run.call("rifle", 40, 6)
+			aim_at.call(chest, 1.4)
+			player.call("equip_weapon", 1)
+			await run.call("shotgun", 60, 30)
+			aim_at.call(body.global_position + Vector3(0.0, 1.0, 0.0), 1.1)
+			player.call("equip_weapon", 4)
+			await run.call("machete", 50, 25)
+			player.call("equip_weapon", 5)
+			await run.call("sledge", 60, 59)
+		aim_at.call(Vector3(0.0, 1.0, 0.0), 6.0)
+		player.call("equip_weapon", 2)
+		await run.call("grenade", 180, 179)
+	var sorted := times.duplicate()
+	sorted.sort()
+	var p95: float = sorted[int(sorted.size() * 0.95)]
+	var slow := sorted.filter(func(t: float) -> bool: return t > 33.0).size()
+	var share := float(slow) / float(sorted.size())
+	print("PERF frames=%d p50=%.1fms p95=%.1fms max=%.1fms (%s) over33=%d (%.1f%%)" % [
+		sorted.size(), sorted[sorted.size() / 2], p95, worst["ms"], worst["at"], slow, share * 100.0
+	])
+	if p95 > PERF_P95_MS:
+		_failures.append("p95 frame %.1f ms over %.1f" % [p95, PERF_P95_MS])
+	if share > PERF_SLOW_SHARE:
+		_failures.append("%.1f%% of frames over 33 ms" % (share * 100.0))
+	print("PERF %s" % ("OK" if _failures.is_empty() else "FAILED: " + "; ".join(_failures)))

@@ -172,6 +172,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_flush_wounds()
 	_heartbeat_t += delta
 	_shader_time += delta
 	if not _wounds.is_empty():
@@ -1026,6 +1027,8 @@ const CRAWL_PULL := 15.0
 var _crawl_haul := 0.0
 var _crawl_dir := Vector3.ZERO
 var _crawl_vigour := 1.0
+var _wound_tex_dirty := false
+var _wound_uniforms_dirty := false
 var _limping := false
 var _held: VisceralHeldWeapon
 var _crawl_time := 0.0
@@ -1727,7 +1730,9 @@ func _closest_zone_sample(zone: StringName, hit_pos: Vector3, hit_normal: Vector
 	var best_d := 99.0
 	var shot := shot_dir.normalized() if shot_dir.length_squared() > 0.0001 else -hit_normal
 	var bind_shot: Vector3 = _hit_in_zone_bind(zone, hit_pos, shot)["nrm"]
-	for i in pts.size():
+	# Only samples within SAMPLE_REACH can win, so look in the grid cells around
+	# the hit instead of scanning every vertex of the zone.
+	for i in _zone_samples_near(zone, pts, approx):
 		var d := pts[i].distance_to(approx)
 		if d > best_d:
 			continue
@@ -1741,10 +1746,39 @@ func _closest_zone_sample(zone: StringName, hit_pos: Vector3, hit_normal: Vector
 		best_d = d
 		best_bind = pts[i]
 		best_nrm = n
-	if best_d > 0.035:
+	if best_d > SAMPLE_REACH:
 		best_bind = approx
 		best_nrm = fallback_nrm
 	return {"zone": zone, "bind": best_bind, "nrm": best_nrm, "dist": best_d}
+
+
+## Bind-space distance within which a surface sample can stand in for a hit.
+const SAMPLE_REACH := 0.035
+## zone -> {Vector3i cell: PackedInt32Array of sample indices}, cell = SAMPLE_REACH.
+var _sample_grids: Dictionary = {}
+
+
+## Indices of the zone's samples in the 27 cells around `p`: every sample within
+## SAMPLE_REACH of it is among them.
+func _zone_samples_near(zone: StringName, pts: PackedVector3Array, p: Vector3) -> PackedInt32Array:
+	if not _sample_grids.has(zone):
+		var grid := {}
+		for i in pts.size():
+			var key := Vector3i((pts[i] / SAMPLE_REACH).floor())
+			var cell: PackedInt32Array = grid.get(key, PackedInt32Array())
+			cell.append(i)
+			grid[key] = cell
+		_sample_grids[zone] = grid
+	var g: Dictionary = _sample_grids[zone]
+	var c := Vector3i((p / SAMPLE_REACH).floor())
+	var out := PackedInt32Array()
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			for dz in range(-1, 2):
+				var key := c + Vector3i(dx, dy, dz)
+				if g.has(key):
+					out.append_array(g[key])
+	return out
 
 
 func _max_wound_radii(zone: StringName) -> Vector3:
@@ -2378,10 +2412,24 @@ func _upload_wound_slot(slot: int, w: Dictionary) -> void:
 		2.0 if bool(w.get("through", false)) else clampf(depth01, 0.0, 1.0), float(w.get("rag", 0.0)),
 		float(w.get("bruise", 0.0)), float(w.get("dent", 0.0))
 	))
-	_wound_tex.update(_wound_image)
+	_wound_tex_dirty = true
 
 
+## Marks the wound texture and uniforms for upload. Every hit of a shotgun blast
+## lands in one frame; they all go to the GPU once, in `_flush_wounds`.
 func _sync_wound_uniforms() -> void:
+	_wound_uniforms_dirty = true
+
+
+## Uploads the wound texture and the per-zone counts and masks if a hit changed
+## them since the last frame.
+func _flush_wounds() -> void:
+	if _wound_tex_dirty:
+		_wound_tex_dirty = false
+		_wound_tex.update(_wound_image)
+	if not _wound_uniforms_dirty:
+		return
+	_wound_uniforms_dirty = false
 	var cnt := _wounds.size()
 	if _muscle_mat_carve != null:
 		_muscle_mat_carve.set_shader_parameter("wound_count", cnt)

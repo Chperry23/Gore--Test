@@ -2716,3 +2716,22 @@ joints 62.1/45.8/29.8/56.1, impulse 0.780/0.675/0.567, cap OK, parts OK).
 - `visceral_wound_check -- guards <dir>`: `GUARDS rifle_held=true`,
   `rifle_dropped=true rifle_y=0.03`, `limping=true anim=guard/injured_walk`,
   `chest_moved=0.69` over 4 s of crawl.
+
+## 2026-12-10 phase 8: hit cost and a frame-time gate
+
+- `visceral_wound_check -- perf` (headless; this host only has llvmpipe, where every
+  frame takes ~235 ms, so draw cost is not measured): two waves of rifle bursts,
+  close shotgun blasts, machete and sledge swings on every guard plus a grenade,
+  2040 frames. Fails above p95 24 ms or more than 3% of frames over 33 ms.
+  Result: `p50=6.9ms p95=8.8ms max=34.4ms (shotgun f=3) over33=1 (0.0%)`; before
+  this pass `p95=9.1ms max=33.1ms`. The one slow frame is a point-blank blast that
+  kills and severs in the same frame.
+- One hit (`apply_hit`) went from ~1.2 ms to ~0.35 ms:
+  - wound texture upload and per-zone uniforms are marked dirty and flushed once per
+    frame (`_flush_wounds`), so 8 pellets upload once;
+  - `find_bone_clean` caches prefixed bone names per skeleton (hits looked bones up
+    by string scan dozens of times);
+  - nearest-surface-sample lookup uses a 3.5 cm grid per zone instead of scanning
+    every vertex.
+- Not done: pooling gib RigidBodies / MultiMesh for meat chunks. The gate shows no
+  sustained cost from them at this scale; revisit if a scene needs many more guards.

@@ -60,6 +60,7 @@ const ZONE_CHILDREN := {
 }
 
 static var _cache: Dictionary = {}
+static var _short_bone_cache: Dictionary = {}
 
 
 static func _strip_prefix(bone_name: String) -> String:
@@ -75,10 +76,18 @@ static func find_bone_clean(skeleton: Skeleton3D, short_name: String) -> int:
 	var exact := skeleton.find_bone(short_name)
 	if exact >= 0:
 		return exact
-	for i in skeleton.get_bone_count():
-		if _strip_prefix(skeleton.get_bone_name(i)) == short_name:
-			return i
-	return -1
+	# Hits look bones up by short name many times a frame; the prefixed names
+	# are mapped once per skeleton.
+	var key := skeleton.get_instance_id()
+	var names: Dictionary = _short_bone_cache.get(key, {})
+	if names.is_empty() or int(names.get(&"__count", -1)) != skeleton.get_bone_count():
+		names = {&"__count": skeleton.get_bone_count()}
+		for i in skeleton.get_bone_count():
+			var short := _strip_prefix(skeleton.get_bone_name(i))
+			if not names.has(short):
+				names[short] = i
+		_short_bone_cache[key] = names
+	return int(names.get(short_name, -1))
 
 
 static func zone_for_bone_name(bone_name: String) -> StringName:

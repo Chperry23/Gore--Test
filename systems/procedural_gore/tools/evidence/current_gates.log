@@ -99,3 +99,4 @@ boot exit 0
 # 2026-12-10 phase 5 hanging limbs: gates unchanged, VWOUND OK (hang gap 0.001, released), boot 0
 # 2026-12-10 phase 6 tunnels: gates unchanged, VWOUND OK (tunnel through=1 tube=0.42), boot 0
 # 2026-12-10 phase 7 rifles/limp/crawl: gates unchanged, VWOUND OK, guards mode OK (crawl 0.69 m/4 s), boot 0
+# 2026-12-10 phase 8: perf p50=6.9 p95=8.8 max=34.4 over33=1/2040 PERF OK; all gates unchanged, VWOUND OK, boot 0
