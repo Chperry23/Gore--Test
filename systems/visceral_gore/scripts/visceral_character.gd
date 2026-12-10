@@ -10,7 +10,7 @@ extends Node3D
 ##      coiled viscera, cranium, brain, limb bone shafts)
 ##   4. 24-slot GPU bind-space wound cutouts + downward blood soak
 ##   5. Full head explosions ("watermelon pop"), decapitations, 2-part hinged
-##      detached limbs, dangling physics intestine chains, true 2-half ragdoll
+##      detached limbs, true 2-half ragdoll
 ##      waist bisection, and full-body catastrophic blast obliterations!
 ##   6. 100% world-space decoupled debris (WorldDebris) & blood (VisceralBloodSystem)
 
@@ -20,6 +20,7 @@ signal status_changed(health: float, max_health: float, last_zone: String, alive
 const SHADER_OUTER := preload("res://systems/visceral_gore/shaders/visceral_outer.gdshader")
 const SHADER_MUSCLE := preload("res://systems/visceral_gore/shaders/visceral_muscle.gdshader")
 const SHADER_ANATOMY := preload("res://systems/visceral_gore/shaders/visceral_anatomy.gdshader")
+const SHADER_ANATOMY_MODEL := preload("res://systems/visceral_gore/shaders/visceral_anatomy_model.gdshader")
 
 const MAX_WOUNDS := 24
 const GROUP_VISCERAL_TARGET := &"visceral_target"
@@ -66,12 +67,13 @@ var _zone_blood_stain: Dictionary = {} # zone -> float
 var _zone_bone_idx: Dictionary = {}    # zone -> skeleton bone index, -1 if missing
 
 var _muscle_mat_carve: ShaderMaterial
+## The anatomy model's skinned parts, wounded along each round's track.
+var _anatomy_model_mat: ShaderMaterial
 var _muscle_mat_solid: ShaderMaterial
 var _cavity_back_mat: ShaderMaterial
 var _cross_section_mat: ShaderMaterial
 var _neck_section_mat: ShaderMaterial
 var _waist_section_mat: ShaderMaterial
-var _flap_mat: ShaderMaterial
 var _fat_mat: ShaderMaterial
 var _rib_mat: ShaderMaterial
 var _bone_anchors: Dictionary = {}
@@ -85,7 +87,6 @@ var _gut_mat: ShaderMaterial
 var _muscle_nodes: Array[Dictionary] = []
 var _anatomy_nodes: Dictionary = {}    # organ_key -> Dictionary
 var _stump_nodes: Array[Node3D] = []
-var _dangling_guts_spawned: int = 0
 var _eviscerated_set: Dictionary = {}
 
 var _wound_image: Image
@@ -181,7 +182,6 @@ func reset_character() -> void:
 	_obliterated = false
 	_corpse_bleeder_started = false
 	_shader_time = 0.0
-	_dangling_guts_spawned = 0
 	_eviscerated_set.clear()
 	_stagger_time = 0.0
 	_stagger_vel = Vector3.ZERO
@@ -397,8 +397,12 @@ func _apply_hit_impl(
 		tear = _rng.randf() < 0.48
 	elif zone == &"lower_torso":
 		tear = _rng.randf() < 0.30
-	elif _rng.randf() < 0.14:
-		tear = true
+	elif zone == &"head":
+		tear = _rng.randf() < 0.14
+	else:
+		# Limbs tear open often enough that the muscle and bone under the
+		# sleeve show; their caps keep the tears smaller than the torso's.
+		tear = _rng.randf() < 0.36
 	var stage := _add_wound(zone, bone_short, hit_pos, nrm, applied, 3, dir, tear)
 	if tear:
 		_spawn_impact_meat_chunk(hit_pos, nrm, dir, zone == &"upper_torso" and stage >= 3)
@@ -490,7 +494,7 @@ func _apply_hit_impl(
 		elif ragdoll.is_active():
 			ragdoll.apply_bone_impulse(bone_short, dir * clampf(impulse * 0.48, 1.5, 7.5), hit_pos)
 
-		# Eviscerate real internal organs & dangling intestines once cavity is open!
+		# Eviscerate real internal organs once cavity is open!
 		if stage >= 2 or hits >= 2:
 			_eviscerate_torso(zone, bone_short, hit_pos, nrm, dir, hits, stage)
 
@@ -560,7 +564,6 @@ func apply_blast(center: Vector3, blast_damage: float, blast_radius: float) -> v
 	_reveal_zone_anatomy(&"lower_torso")
 	_add_wound(&"upper_torso", "Spine2", torso_pos + Vector3(0, 0.12, 0), -dir, 95.0)
 	_add_wound(&"lower_torso", "Spine", torso_pos - Vector3(0, 0.08, 0), -dir, 95.0)
-	_spawn_dangling_intestines(torso_pos - Vector3(0, 0.08, 0), dir)
 	for organ_key in ["Heart", "VisceraMass", "Rib"]:
 		_pop_organ_out(organ_key, dir, 3.2 * falloff)
 
@@ -589,7 +592,7 @@ func apply_blast(center: Vector3, blast_damage: float, blast_radius: float) -> v
 
 
 ## Splits the character cleanly in half at the waist into TWO independent
-## articulated ragdolls with wet spine cross-sections & dangling intestines!
+## articulated ragdolls with wet spine cross-sections!
 func bisect_at_waist(push_dir: Vector3 = Vector3.FORWARD) -> void:
 	if _bisected or _obliterated or no_collapse:
 		return
@@ -616,10 +619,6 @@ func bisect_at_waist(push_dir: Vector3 = Vector3.FORWARD) -> void:
 	var waist_pos := ragdoll.bone_world_position("Spine1") if ragdoll != null else global_position + Vector3(0, 1.15, 0)
 	_attach_stump_on_bone("Spine", Vector3.UP, 0.112, true, true, 1.35, Vector3.ZERO, 2)
 	_attach_stump_on_bone("Spine1", Vector3.DOWN, 0.112, true, true, 1.25, Vector3.ZERO, 2)
-
-	# Spawn dangling glossy physics intestines hanging out of the upper torso cut!
-	_spawn_dangling_intestines(waist_pos + Vector3(0.03, -0.02, 0.04), dir)
-	_spawn_dangling_intestines(waist_pos + Vector3(-0.04, -0.02, 0.02), -dir * 0.5 + Vector3.RIGHT * 0.5)
 
 	# Pop loose viscera + liver + wet meat chunks out of the split waist!
 	_pop_organ_out("VisceraMass", (dir + Vector3(0, 0.3, 0)).normalized(), 2.2)
@@ -1002,12 +1001,6 @@ func _eviscerate_torso(
 	if out_dir.length_squared() < 0.0001:
 		out_dir = Vector3.FORWARD
 
-	# Belly / abdomen hit -> burst out a DANGLING 6-LINK PHYSICS INTESTINE CHAIN!
-	if (zone == &"lower_torso" or bone_short == "Spine" or bone_short == "Hips") and stage >= 2 and _dangling_guts_spawned < 2:
-		_dangling_guts_spawned += 1
-		_spawn_dangling_intestines(hit_pos + out_dir * 0.05, out_dir)
-		gore_event.emit("GUTS SPILLED", "Physics intestines hanging out of open abdomen")
-
 	if hits < 3 and stage < 3:
 		_spawn_impact_meat_chunk(hit_pos, hit_normal, shot_dir, false)
 		return
@@ -1090,16 +1083,6 @@ func _pop_organ_out(
 	VisceralGib.create_simple(parent, mesh, mat, spawn_pos + dir * 0.05, dir * speed, mass_v, kind, blood_system, spawn_rot)
 
 
-func _spawn_dangling_intestines(world_pos: Vector3, out_dir: Vector3) -> void:
-	var parent := _debris_parent()
-	if parent == null:
-		return
-	var anchor := _bone_anchor("Spine1")
-	if anchor == null:
-		anchor = _bone_anchor("Spine")
-	VisceralGib.spawn_intestine_chain(parent, anchor, world_pos, out_dir, _gut_mat, blood_system, 6)
-
-
 func _spawn_impact_meat_chunk(hit_pos: Vector3, hit_normal: Vector3, shot_dir: Vector3, with_bone: bool) -> void:
 	var parent := _debris_parent()
 	if parent == null:
@@ -1107,10 +1090,12 @@ func _spawn_impact_meat_chunk(hit_pos: Vector3, hit_normal: Vector3, shot_dir: V
 	var dir := (hit_normal * 0.65 + shot_dir * 0.35 + Vector3(_rng.randf_range(-0.25, 0.25), 0.32, _rng.randf_range(-0.25, 0.25))).normalized()
 	var roll := _rng.randf()
 	var chunk_mesh: Mesh = VisceralAnatomyMeshes.meat_slab(_rng.randi())
-	var chunk_mat: Material = _muscle_mat_solid
-	if roll < 0.30:
+	# Torn meat matches the anatomy model's muscle; a thin strip now and then,
+	# since a lot of them read as worms on the floor.
+	var chunk_mat: Material = VisceralAnatomyModel.flesh_chunk_material()
+	if roll < 0.12:
 		chunk_mesh = VisceralAnatomyMeshes.muscle_strip(_rng.randi())
-	elif roll < 0.50:
+	elif roll < 0.30:
 		chunk_mesh = VisceralAnatomyMeshes.fat_chunk(_rng.randi())
 		chunk_mat = _fat_mat
 	VisceralGib.create_simple(
@@ -1180,15 +1165,6 @@ func _attach_stump_on_bone(
 	sleeve.transform = Transform3D(rot, local_offset - ax * (bowl_depth * 0.15))
 	ba.add_child(sleeve)
 
-	# Ring of torn skin/flesh flaps curling up around the rim.
-	var flaps := MeshInstance3D.new()
-	flaps.mesh = VisceralAnatomyMeshes.torn_flap_ring(radius * 1.02, clampf(radius * 0.38, 0.012, 0.030), 9 + int(radius * 60.0))
-	flaps.material_override = _flap_mat
-	flaps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	flaps.extra_cull_margin = 4.0
-	flaps.transform = Transform3D(rot, local_offset - ax * 0.004)
-	ba.add_child(flaps)
-
 	if style == 1:
 		# Neck: cervical vertebra pokes out at the back, trachea ring at the front.
 		var vert := MeshInstance3D.new()
@@ -1232,7 +1208,7 @@ func _attach_stump_on_bone(
 
 
 ## Cached BoneAttachment3D that follows a bone through animation AND ragdoll,
-## used as a moving anchor for dangling guts and wound bleeders.
+## used as a moving anchor for wound bleeders.
 func _bone_anchor(bone_short: String) -> Node3D:
 	if _bone_anchors.has(bone_short) and is_instance_valid(_bone_anchors[bone_short]):
 		return _bone_anchors[bone_short]
@@ -1512,6 +1488,7 @@ func _setup_model() -> void:
 			var orig_m := zmesh.surface_get_material(s)
 			var sm := _make_outer_material(orig_m)
 			sm.set_shader_parameter("rib_zone", z == &"upper_torso")
+			sm.set_shader_parameter("raw_edge", 0.0 if (z == &"upper_torso" or z == &"lower_torso" or z == &"head") else 1.0)
 			mi.set_surface_override_material(s, sm)
 			mats.append(sm)
 		_zone_meshes[z] = mi
@@ -1692,39 +1669,72 @@ func _build_model_anatomy() -> void:
 	var parts := VisceralAnatomyModel.fit(skeleton, _partition.get("zone_samples", {}))
 	if parts.is_empty():
 		return
+	# Skinned like the shell, a part bends with the body and stays inside the
+	# clothes in every pose instead of riding one bone rigidly.
+	VisceralAnatomyModel.skin_to_shell(parts, skeleton, _partition.get("zone_raw", {}))
+	var shared_skin: Skin = _partition.get("skin") as Skin
 	for key in _anatomy_nodes:
 		(_anatomy_nodes[key] as Dictionary)["model_hidden"] = true
 	for part in parts:
+		var skinned := part.has("skinned_mesh") and shared_skin != null
 		var mi := MeshInstance3D.new()
 		mi.name = String(part["name"])
-		mi.mesh = part["mesh"]
-		if part["material"] != null:
+		mi.mesh = part["skinned_mesh"] if skinned else part["mesh"]
+		if skinned and part["material"] is BaseMaterial3D:
+			mi.material_override = _anatomy_model_material(part["material"])
+		elif part["material"] != null:
 			mi.material_override = part["material"]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.extra_cull_margin = 4.0
 		mi.visible = false
-		add_child(mi)
-		if String(part["kind"]) == "muscle":
-			_muscle_nodes.append({
-				"mesh": mi,
-				"bone_idx": int(part["bone_idx"]),
-				"zone": part["zone"],
-				"offset": Vector3.ZERO,
-				"local_xf": part["local_xf"],
-				"revealed": false,
-			})
+		if skinned:
+			mi.skin = shared_skin
+			mi.extra_cull_margin = 16384.0
+			skeleton.add_child(mi)
+			mi.skeleton = NodePath("..")
 		else:
-			_anatomy_nodes[String(part["name"])] = {
-				"mesh": mi,
-				"bone_idx": int(part["bone_idx"]),
-				"zone": part["zone"],
-				"offset": Vector3.ZERO,
-				"scale": Vector3.ONE,
-				"segment": false,
-				"local_xf": part["local_xf"],
-				"revealed": false,
-				"eviscerated": false,
-			}
+			mi.extra_cull_margin = 4.0
+			add_child(mi)
+		var entry := {
+			"mesh": mi,
+			"bone_idx": int(part["bone_idx"]),
+			"zone": part["zone"],
+			"offset": Vector3.ZERO,
+			"revealed": false,
+		}
+		if skinned:
+			entry["skinned"] = true
+		else:
+			entry["local_xf"] = part["local_xf"]
+		if String(part["kind"]) == "muscle":
+			_muscle_nodes.append(entry)
+		else:
+			entry["scale"] = Vector3.ONE
+			entry["segment"] = false
+			entry["eviscerated"] = false
+			_anatomy_nodes[String(part["name"])] = entry
+	# With real muscle and bone under a limb's sleeve, its lining opens at deep
+	# wounds like the torso's does, so the tear shows the anatomy underneath.
+	for entry in _muscle_nodes:
+		if entry.get("skinned", false) and _lining_meshes.has(entry["zone"]):
+			(_lining_meshes[entry["zone"]] as MeshInstance3D).material_override = _muscle_mat_carve
+
+
+## One wound-aware material per guard for the skinned anatomy model, built from
+## the model's own textures. The model uses a single texture set.
+func _anatomy_model_material(src: BaseMaterial3D) -> ShaderMaterial:
+	if _anatomy_model_mat != null:
+		return _anatomy_model_mat
+	_anatomy_model_mat = ShaderMaterial.new()
+	_anatomy_model_mat.shader = SHADER_ANATOMY_MODEL
+	_anatomy_model_mat.set_shader_parameter("albedo_tex", src.albedo_texture)
+	if src.normal_enabled and src.normal_texture != null:
+		_anatomy_model_mat.set_shader_parameter("normal_tex", src.normal_texture)
+		_anatomy_model_mat.set_shader_parameter("use_normal_tex", true)
+	_anatomy_model_mat.set_shader_parameter("roughness", src.roughness)
+	_anatomy_model_mat.set_shader_parameter("wound_tex", _wound_tex)
+	_anatomy_model_mat.set_shader_parameter("wound_count", _wounds.size())
+	_anatomy_model_mat.set_shader_parameter("blood_tint", VisceralGoreSettings.blood_tint())
+	return _anatomy_model_mat
 
 
 func _sync_anatomy_and_muscles() -> void:
@@ -1734,6 +1744,8 @@ func _sync_anatomy_and_muscles() -> void:
 	for entry in _muscle_nodes:
 		var mi: MeshInstance3D = entry["mesh"]
 		if not is_instance_valid(mi) or not mi.visible:
+			continue
+		if entry.get("skinned", false):
 			continue
 		var pose := skeleton.get_bone_global_pose(int(entry["bone_idx"]))
 		var w := skel_x * pose
@@ -1754,6 +1766,8 @@ func _sync_anatomy_and_muscles() -> void:
 		# A procedural part the anatomy model replaces still tracks its bone, so
 		# an organ knocked out of the body leaves from the right place.
 		mi.visible = not bool(entry.get("model_hidden", false))
+		if entry.get("skinned", false):
+			continue
 		var pose := skeleton.get_bone_global_pose(int(entry["bone_idx"]))
 		var w := skel_x * pose
 		if entry.has("local_xf"):
@@ -1962,6 +1976,9 @@ func _sync_wound_uniforms() -> void:
 	if _muscle_mat_carve != null:
 		_muscle_mat_carve.set_shader_parameter("wound_count", cnt)
 		_muscle_mat_carve.set_shader_parameter("wound_tex", _wound_tex)
+	if _anatomy_model_mat != null:
+		_anatomy_model_mat.set_shader_parameter("wound_count", cnt)
+		_anatomy_model_mat.set_shader_parameter("wound_tex", _wound_tex)
 	for z in _zone_materials:
 		for sm in (_zone_materials[z] as Array):
 			(sm as ShaderMaterial).set_shader_parameter("wound_count", cnt)
@@ -2007,6 +2024,8 @@ func apply_gore_settings() -> void:
 			m.set_shader_parameter("soak_enabled", VisceralGoreSettings.soak_enabled)
 			m.set_shader_parameter("streaks_enabled", VisceralGoreSettings.streaks_enabled)
 			m.set_shader_parameter("blood_tint", VisceralGoreSettings.blood_tint())
+	if _anatomy_model_mat != null:
+		_anatomy_model_mat.set_shader_parameter("blood_tint", VisceralGoreSettings.blood_tint())
 
 
 func _make_outer_material(orig: Material) -> ShaderMaterial:
@@ -2056,10 +2075,6 @@ func _init_materials() -> void:
 	_neck_section_mat.set_shader_parameter("section_style", 1)
 	_waist_section_mat = _cross_section_mat.duplicate() as ShaderMaterial
 	_waist_section_mat.set_shader_parameter("section_style", 2)
-	_flap_mat = _cross_section_mat.duplicate() as ShaderMaterial
-	_flap_mat.set_shader_parameter("section_style", 3)
-	VisceralMeshSlicer.flap_material = _flap_mat
-
 	_fat_mat = ShaderMaterial.new()
 	_fat_mat.shader = SHADER_ANATOMY
 	_fat_mat.set_shader_parameter("surface_kind", 4)

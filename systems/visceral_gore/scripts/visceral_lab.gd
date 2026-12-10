@@ -306,6 +306,7 @@ func _start_shader_warmup() -> void:
 		VisceralCharacter.SHADER_OUTER,
 		VisceralCharacter.SHADER_MUSCLE,
 		VisceralCharacter.SHADER_ANATOMY,
+		VisceralCharacter.SHADER_ANATOMY_MODEL,
 		VisceralBloodSystem.SHADER_DECAL,
 		VisceralBloodSystem.SHADER_MIST,
 	]:
@@ -315,3 +316,8 @@ func _start_shader_warmup() -> void:
 		sm.shader = sh
 		mi.material_override = sm
 		_warmup_node.add_child(mi)
+	# Loose flesh debris uses a triplanar StandardMaterial3D, its own pipeline.
+	var flesh := MeshInstance3D.new()
+	flesh.mesh = quad
+	flesh.material_override = VisceralAnatomyModel.flesh_chunk_material()
+	_warmup_node.add_child(flesh)

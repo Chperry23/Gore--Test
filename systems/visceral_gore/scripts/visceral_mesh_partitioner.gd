@@ -575,7 +575,7 @@ static func _append_cut_cap_surface(
 		var ang := TAU * float(i) / float(segs)
 		var wob := 1.0 + 0.07 * sin(ang * 3.0 + seed) + 0.05 * sin(ang * 7.0 - seed * 0.5)
 		outline.append(local_center + (t * cos(ang) + b * sin(ang)) * (radius * wob))
-	VisceralMeshSlicer.append_ragged_cap(mesh, local_center, outline, n, material, seed, true)
+	VisceralMeshSlicer.append_ragged_cap(mesh, local_center, outline, n, material, seed, false)
 
 
 static func _build_joint_planes(skeleton: Skeleton3D) -> Dictionary:
