@@ -101,3 +101,4 @@ boot exit 0
 # 2026-12-10 phase 7 rifles/limp/crawl: gates unchanged, VWOUND OK, guards mode OK (crawl 0.69 m/4 s), boot 0
 # 2026-12-10 phase 8: perf p50=6.9 p95=8.8 max=34.4 over33=1/2040 PERF OK; all gates unchanged, VWOUND OK, boot 0
 # 2026-12-10 playtest fixes (anatomy readable, no pop-outs, lining/model gated, no tunnels): all gates unchanged, VWOUND OK (tunnel through=0 stage=3), PERF p50=6.9 p95=8.7 max=22.6 over33=0, boot 0
+# 2026-12-10 anatomy holes 0.3 r stage-3 only: VWOUND OK, boot 0

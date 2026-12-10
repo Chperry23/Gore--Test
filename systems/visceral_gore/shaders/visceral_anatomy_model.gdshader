@@ -4,7 +4,7 @@ render_mode cull_disabled, diffuse_burley;
 // and bone) inside a guard, wounded by the same bind-space wound ellipsoids as
 // the outer shell (`wound_tex`, layout in visceral_outer.gdshader). A round's
 // track runs inward from each wound along -forward: anatomy on that track gets
-// a blood-soaked bruise, and a deep wound (stage 2+) tears a hole through it so
+// a blood-soaked bruise, and only a fully torn wound (stage 3) tears a small hole so
 // the next layer in shows.
 // CUSTOM0.xyz is the vertex's bind-space position.
 
@@ -17,9 +17,9 @@ uniform int wound_count = 0;
 uniform sampler2D wound_tex : filter_nearest, repeat_disable;
 // How far in a round's track reaches, in units of the wound's depth radius.
 uniform float track_depth = 3.5;
-// How far in a deep wound tears holes, same units. Only the near side opens, so
+// How far in a stage-3 wound tears its small hole, same units. Only the near side opens, so
 // an entry and an exit never line up into a see-through tunnel.
-uniform float hole_depth = 1.3;
+uniform float hole_depth = 0.8;
 // The model only exists to be seen through a wound. Gated, a fragment more than
 // `gate_reach` radii off every wound's axis is never drawn, so a part that is a
 // little larger than the clothes cannot clip out through intact skin. Off for
@@ -84,8 +84,9 @@ void fragment() {
 		float d = length(plane) / (narrow * max(0.35, 1.0 + rag));
 		coat = max(coat, 1.0 - smoothstep(1.4, 2.6, d));
 		raw = max(raw, 1.0 - smoothstep(0.7, 1.3, d));
-		float deep = r1.w > 0.02 ? 1.0 : 0.0;
-		float hole_r = mix(0.0, r1.w > 0.7 ? 0.85 : 0.62, deep) * step(-hole_depth, sz);
+		// Bone and organ hold up: only a fully torn wound (stage 3) punches a
+		// small hole, so repeated rounds do not erase the ribcage.
+		float hole_r = (r1.w > 0.7 ? 0.30 : 0.0) * step(-hole_depth, sz);
 		hole = min(hole, d / max(hole_r, 1e-3));
 	}
 	if (hole < 1.0 || (wound_gated && near > gate_reach)) {

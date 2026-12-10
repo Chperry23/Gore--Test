@@ -2766,3 +2766,7 @@ shell backfaces each painted a flat colour):
 - See-through holes: the phase 6 tunnel was read as a bug. `SEE_THROUGH_TUNNELS`
   is false: a close blast still tears a wide stage-3 hole, the body behind stays shut.
   The wound check now asserts `through=0 stage=3`.
+- Anatomy model too fragile: with the shell hidden, six chest rounds had erased the
+  sternum and front ribs (every stage-2 wound discarded 0.62-0.85 radii of the model
+  out to 1.3 depth radii), leaving only the spine. Now only a stage-3 wound opens a
+  0.3-radius hole, out to 0.8 depth radii; the ribs and organs stay after six rounds.
