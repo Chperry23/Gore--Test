@@ -182,6 +182,17 @@ func _wounds() -> void:
 	print("VWOUND hang tethered=%s gap_after_0.7s=%.3f released_after_6s=%s" % [hang["tethered"], hang["gap"], hang["released"]])
 	if not bool(hang["tethered"]) or float(hang["gap"]) > 0.12 or not bool(hang["released"]):
 		_failures.append("hanging forearm: %s" % str(hang))
+	# 4d. A close shotgun blast on the chest goes right through.
+	_dummy.call("reset_character")
+	await physics_frame
+	_shoot(_chest_hit(), &"upper_torso", "Spine2", &"tunnel", 20.0)
+	await physics_frame
+	wounds = _dummy.get("_wounds")
+	var through := wounds.filter(func(w: Dictionary) -> bool: return bool(w.get("through", false)))
+	var tube := 0.0 if through.is_empty() else float((through[0]["radii"] as Vector3).z)
+	print("VWOUND tunnel through=%d tube=%.2f" % [through.size(), tube])
+	if through.is_empty() or tube < 0.3:
+		_failures.append("a close shotgun hit on the chest did not go through")
 	# 5. More than 24 holes stay on the body, and each zone mask holds its own.
 	_dummy.call("reset_character")
 	await physics_frame
@@ -431,6 +442,44 @@ func _stills(dir: String) -> void:
 	cam.look_at(ra + Vector3(0.0, -0.15, 0.0), Vector3.UP)
 	cam.make_current()
 	await _save(dir, "13_hanging_forearm")
+	# A shotgun at arm's length through the chest, seen from the shooter's side.
+	_dummy.call("reset_character")
+	await physics_frame
+	var chest_now: Vector3 = ragdoll.call("bone_world_position", "Spine1")
+	player.global_position = chest_now + forward * 1.3 - Vector3(0.0, 0.64, 0.0)
+	player.look_at(Vector3(chest_now.x, player.global_position.y, chest_now.z), Vector3.UP)
+	player.set("_pitch", -0.05)
+	player.reset_physics_interpolation()
+	player.call("_sync_aim")
+	player.call("equip_weapon", 1)
+	for i in 4:
+		await physics_frame
+	arsenal.call("try_fire")
+	for i in 24:
+		await physics_frame
+	cam.global_position = chest_now + forward * 0.95 + Vector3(0.05, 0.02, 0.0)
+	cam.look_at(chest_now - forward * 2.0, Vector3.UP)
+	cam.make_current()
+	await _save(dir, "14_shotgun_close_through")
+	cam.global_position = chest_now + forward * 0.9 + Vector3(0.45, 0.1, 0.0)
+	cam.look_at(chest_now, Vector3.UP)
+	await _save(dir, "15_shotgun_close_angle")
+	# The same blast placed square on the sternum, looked at along the shot.
+	_dummy.call("reset_character")
+	await physics_frame
+	for p in [Vector3(0.0, 0.0, 0.0), Vector3(0.03, 0.02, 0.0), Vector3(-0.02, -0.03, 0.0)]:
+		_shoot(_chest_hit(p), &"upper_torso", "Spine2", &"tunnel", 20.0)
+	for i in 20:
+		await physics_frame
+	var sternum: Vector3 = _chest_hit()["pos"]
+	# Along the tube, then a few degrees to the side so the wall behind shows.
+	cam.global_position = sternum + forward * 0.7
+	cam.look_at(sternum - forward, Vector3.UP)
+	await _save(dir, "16_tunnel_square_on")
+	var side := forward.cross(Vector3.UP).normalized()
+	cam.global_position = sternum + forward * 0.7 + side * 0.09
+	cam.look_at(sternum - forward * 0.6 - side * 0.08, Vector3.UP)
+	await _save(dir, "17_tunnel_wall_behind")
 	print("VWOUND stills dir=%s" % ProjectSettings.globalize_path(dir))
 
 

@@ -31,6 +31,9 @@ uniform vec4 skin_tone : source_color = vec4(0.40, 0.25, 0.19, 1.0);
 uniform float wetness : hint_range(0.0, 1.0) = 0.88;
 
 uniform int wound_count = 0;
+// Carve only wounds that go right through (row 4 depth 2): the cavity's back
+// wall stays shut behind an ordinary wound.
+uniform bool through_only = false;
 uniform sampler2D wound_tex : filter_nearest, repeat_disable;
 
 varying vec3 v_bind_pos;
@@ -82,6 +85,9 @@ void fragment() {
 			vec4 r1 = texelFetch(wound_tex, ivec2(i, 1), 0);
 			vec4 r2 = texelFetch(wound_tex, ivec2(i, 2), 0);
 			vec4 r3 = texelFetch(wound_tex, ivec2(i, 3), 0);
+			if (through_only && texelFetch(wound_tex, ivec2(i, 4), 0).x < 1.5) {
+				continue;
+			}
 
 			vec3 local = v_bind_pos - r0.xyz;
 			float sx = dot(local, r1.xyz);

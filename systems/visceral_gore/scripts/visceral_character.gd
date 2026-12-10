@@ -39,7 +39,12 @@ const WOUND_KINDS := {
 	&"blast": {"radius": 1.6, "depth": 0.02, "rag": 0.8, "bruise": 1.6, "dent": 0.010, "tear": 0.0, "stretch": Vector2(1.0, 1.0), "sever": 1.0},
 	&"blade": {"radius": 1.0, "depth": 0.03, "rag": 0.1, "bruise": 0.15, "dent": 0.002, "tear": 0.5, "stretch": Vector2(2.6, 0.38), "sever": 1.8},
 	&"blunt": {"radius": 0.8, "depth": 0.005, "rag": 0.15, "bruise": 2.2, "dent": 0.012, "tear": 0.0, "stretch": Vector2(1.0, 1.0), "sever": 0.6},
+	# A shotgun at arm's length: on the torso the pellets punch clean through.
+	&"tunnel": {"radius": 1.25, "depth": 0.06, "rag": 0.7, "bruise": 1.0, "dent": 0.008, "tear": 0.0, "stretch": Vector2(1.0, 1.0), "sever": 1.3},
 }
+## Half-length in metres of a through wound's tube along its normal: enough to
+## reach the far side of the torso from the entry.
+const THROUGH_DEPTH := 0.42
 const GROUP_VISCERAL_TARGET := &"visceral_target"
 
 @export var display_name: String = "GUARD"
@@ -1488,6 +1493,9 @@ func _add_wound(
 		if tear and max_stage >= 2:
 			var torn_stage := 3 if (is_torso and zone == &"upper_torso" and max_stage >= 3) else 2
 			next_stage = mini(max_stage, maxi(next_stage, torn_stage))
+		if _hit_kind == &"tunnel" and is_torso:
+			w["through"] = true
+			next_stage = mini(3, int(w.get("max_stage", 3)))
 		w["stage"] = next_stage
 		w["center"] = (w["center"] as Vector3).lerp(best_bind, 0.35)
 		var max_r := _max_wound_radii(zone)
@@ -1496,6 +1504,8 @@ func _add_wound(
 		r.x = minf(r.x * grow, max_r.x)
 		r.y = minf(r.y * grow, max_r.y)
 		r.z = minf(r.z * (1.15 if tear else 1.08), max_r.z)
+		if bool(w.get("through", false)):
+			r.z = THROUGH_DEPTH
 		w["radii"] = r
 		w["inner_ratio"] = 0.0 if next_stage <= 1 else (0.64 if next_stage == 2 else 0.80)
 		w["soak_len"] = minf(float(w["soak_len"]) + 0.04, 0.30 if is_torso else 0.22)
@@ -1553,6 +1563,11 @@ func _add_wound(
 	init_r.x = minf(init_r.x, cap_r.x)
 	init_r.y = minf(init_r.y, cap_r.y)
 	init_r.z = minf(init_r.z, cap_r.z)
+	var through := _hit_kind == &"tunnel" and is_torso and max_stage >= 3
+	if through:
+		stage = 3
+		inner_ratio = 0.80
+		init_r.z = THROUGH_DEPTH
 
 	var entry := {
 		"zone": zone,
@@ -1572,6 +1587,7 @@ func _add_wound(
 		"rag": float(kind["rag"]),
 		"bruise": float(kind["bruise"]),
 		"dent": float(kind["dent"]),
+		"through": through,
 	}
 	var slot := _wounds.size()
 	if slot < MAX_WOUNDS:
@@ -2231,8 +2247,10 @@ func _upload_wound_slot(slot: int, w: Dictionary) -> void:
 	_wound_image.set_pixel(slot, 2, Color(u.x, u.y, u.z, float(w["soak_len"])))
 	_wound_image.set_pixel(slot, 3, Color(f.x, f.y, f.z, float(w["seed"])))
 	var depth01 := float(w.get("depth", 0.0)) / _zone_flesh_depth(w["zone"])
+	# Row 4's depth reads 2.0 for a wound that goes right through (the shaders
+	# open a tube along the normal for it instead of a pit).
 	_wound_image.set_pixel(slot, 4, Color(
-		clampf(depth01, 0.0, 1.0), float(w.get("rag", 0.0)),
+		2.0 if bool(w.get("through", false)) else clampf(depth01, 0.0, 1.0), float(w.get("rag", 0.0)),
 		float(w.get("bruise", 0.0)), float(w.get("dent", 0.0))
 	))
 	_wound_tex.update(_wound_image)
@@ -2243,6 +2261,9 @@ func _sync_wound_uniforms() -> void:
 	if _muscle_mat_carve != null:
 		_muscle_mat_carve.set_shader_parameter("wound_count", cnt)
 		_muscle_mat_carve.set_shader_parameter("wound_tex", _wound_tex)
+	if _cavity_back_mat != null:
+		_cavity_back_mat.set_shader_parameter("wound_count", cnt)
+		_cavity_back_mat.set_shader_parameter("wound_tex", _wound_tex)
 	if _anatomy_model_mat != null:
 		_anatomy_model_mat.set_shader_parameter("wound_count", cnt)
 		_anatomy_model_mat.set_shader_parameter("wound_tex", _wound_tex)
@@ -2361,6 +2382,11 @@ func _init_materials() -> void:
 	_cavity_back_mat = ShaderMaterial.new()
 	_cavity_back_mat.shader = SHADER_MUSCLE
 	_cavity_back_mat.set_shader_parameter("is_cavity_back", true)
+	# The back wall closes every wound but one that goes right through.
+	_cavity_back_mat.set_shader_parameter("carve_cavities", true)
+	_cavity_back_mat.set_shader_parameter("through_only", true)
+	_cavity_back_mat.set_shader_parameter("wound_count", 0)
+	_cavity_back_mat.set_shader_parameter("wound_tex", _wound_tex)
 
 	_cross_section_mat = ShaderMaterial.new()
 	_cross_section_mat.shader = SHADER_MUSCLE

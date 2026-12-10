@@ -14,7 +14,10 @@ render_mode cull_disabled, diffuse_burley;
 //   row 1: (side.x,    side.y,    side.z,    inner_ratio)      // side = unit / rx
 //   row 2: (up.x,      up.y,      up.z,      soak_length)      // up   = unit / ry
 //   row 3: (forward.x, forward.y, forward.z, seed)             // fwd  = unit / rz
-//   row 4: (depth 0-1 to the bone, edge rag 0-1, bruise reach in radii, dent m)
+//   row 4: (depth 0-1 to the bone, or 2 for a through wound; edge rag 0-1,
+//           bruise reach in radii, dent m)
+//   A through wound's forward radius spans the torso: within |sz| < 1 it is an
+//   open tube, so the entry and the far side both open and the body is see-through.
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform bool use_albedo_tex = true;
@@ -100,10 +103,12 @@ void vertex() {
 			dot(local, texelFetch(wound_tex, ivec2(i, 2), 0).xyz)
 		);
 		float d = length(plane) / (1.0 + r4.z * 0.35);
-		if (d > 2.4) {
+		// Only the wounded face dents, not the far side of the body behind it.
+		float along = dot(local, texelFetch(wound_tex, ivec2(i, 3), 0).xyz);
+		if (d > 2.4 || abs(along) > (r4.x > 1.5 ? 0.25 : 1.5)) {
 			continue;
 		}
-		float amount = r4.w * (0.35 + 0.65 * r4.x);
+		float amount = r4.w * (0.35 + 0.65 * min(r4.x, 1.0));
 		float crater = 1.0 - smoothstep(0.0, 1.5, d);
 		float swell = smoothstep(1.1, 1.6, d) * (1.0 - smoothstep(1.6, 2.3, d));
 		push = min(push, -amount * crater * crater + amount * 0.22 * swell);
@@ -147,6 +152,9 @@ void fragment() {
 		float sx = dot(local, r1.xyz);
 		float sy = dot(local, r2.xyz);
 		float sz = dot(local, r3.xyz);
+		if (r4.x > 1.5) {
+			sz = abs(sz) < 1.0 ? 0.0 : 9.0;
+		}
 
 		float rough2 = sx * sx + sy * sy + sz * sz;
 		if (rough2 > 20.0) {

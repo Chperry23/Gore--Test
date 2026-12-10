@@ -2683,3 +2683,17 @@ joints 62.1/45.8/29.8/56.1, impulse 0.780/0.675/0.567, cap OK, parts OK).
   stump). The pin tears after 1.6-4.2 s or when the limb is shot.
 - `VWOUND hang tethered=true gap_after_0.7s=0.001 released_after_6s=true`.
 - Spray streak length capped at 11x radius (was 22x, read as needles in stills).
+
+## 2026-12-10 phase 6: see-through shotgun tunnels
+
+- Pellets that land within 2.6 m of the muzzle arrive as kind `tunnel`. On the torso
+  a tunnel wound is stage 3 with a 0.42 m forward radius and row 4 depth = 2.0. The
+  outer shader treats depth 2 as an open tube (|sz| < 1 -> sz = 0), so the shirt's
+  front and back both open; the muscle carve's depth scale goes to ~0.05, and the
+  cavity back wall (`DorsalBack*`, previously never carved, by design) now carves
+  wounds with depth 2 only (`through_only`). The anatomy shader needed no change:
+  its hole test reaches 1.3 forward radii, which the long tube already covers.
+- Checked by pixel: the hole in `16_tunnel_square_on` matches the sky behind the
+  dummy exactly (3,3,5). Head pops already existed (`_explode_head`) and were left as is.
+- The vertex dent now only moves the wounded face (|along normal| < 1.5 radii); it
+  used to push in the far side of the body too.

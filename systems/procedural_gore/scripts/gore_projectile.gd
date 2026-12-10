@@ -159,6 +159,17 @@ func _age_tracer(delta: float) -> void:
 	_tracer.visible = false
 
 
+## Shotgun pellets still bunched within `TUNNEL_RANGE` of the muzzle punch
+## through (`tunnel`); further out they shred.
+const TUNNEL_RANGE := 2.6
+
+
+func _arrival_kind() -> StringName:
+	if damage_kind == &"shred" and _traveled < TUNNEL_RANGE:
+		return &"tunnel"
+	return damage_kind
+
+
 ## The one tracer material every round shares; a lab shader warm-up draws it too.
 static func shared_tracer_material() -> StandardMaterial3D:
 	if _shared_tracer_material == null:
@@ -202,7 +213,7 @@ func _resolve(result: Dictionary) -> void:
 
 	if collider is Object and collider.has_method("receive_visceral_hit"):
 		collider.call(
-			"receive_visceral_hit", hit_position, hit_normal, _direction, damage, impulse, damage_kind
+			"receive_visceral_hit", hit_position, hit_normal, _direction, damage, impulse, _arrival_kind()
 		)
 		return
 
