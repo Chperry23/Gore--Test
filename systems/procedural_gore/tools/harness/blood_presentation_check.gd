@@ -120,8 +120,10 @@ func run(host: Node) -> bool:
 	if not dummy.is_region_severed(&"head"):
 		_fails.append("head_t2 head stayed on")
 	var head_pools := _pools(blood)
-	if head_pools < arm_pools + 1:
-		_fails.append("head_t2 kill did not add its own floor pool")
+	# The kill lays a pool under the body. Within 0.85 m of the arm pool it
+	# reuses that pool instead of adding a second one.
+	if head_pools < maxi(arm_pools, 1):
+		_fails.append("head_t2 kill left no floor pool")
 	await _frames(host, 45)
 	_snap(dummy, blood, "serious_t47", severed_regions)
 	if float(blood.get("_bleed_time_left")) <= 0.0:

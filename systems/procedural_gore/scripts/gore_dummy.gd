@@ -695,7 +695,7 @@ func apply_shot(
 			if becomes_dead:
 				blood.start_bleeding(_bleed_anchor())
 				if not will_burst:
-					blood.spawn_pool_below(hit_position)
+					blood.spawn_pool_below(hit_position, severed)
 		elif gore_style == GORE_STYLE_HAPPY_WHEELS:
 			# A large break lays its own pool inside the sever effect.
 			if not severed:
@@ -703,14 +703,14 @@ func apply_shot(
 			if severed or becomes_dead:
 				blood.start_bleeding(_bleed_anchor())
 			if becomes_dead and not severed and not will_burst:
-				blood.spawn_pool_below(hit_position)
+				blood.spawn_pool_below(hit_position, severed)
 		else:
 			if not severed:
 				blood.spawn_directional_puff(hit_position, hit_normal, direction, applied_damage)
 			if serious:
 				blood.start_bleeding(_bleed_anchor())
 				if not will_burst:
-					blood.spawn_pool_below(hit_position)
+					blood.spawn_pool_below(hit_position, severed)
 		if world_surface:
 			blood.spawn_world_splat(hit_position, hit_normal, _rng.randf_range(0.3, 0.6), direction)
 	if not world_surface and not severed and wound_enabled and blood:
