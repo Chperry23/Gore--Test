@@ -15,6 +15,8 @@ extends Node3D
 @export var arsenal: GoreArsenal
 
 const HIT_MARKER_SECONDS := 0.26
+## Keys 5-8, in order.
+const GORE_KEY_STYLES: Array[StringName] = [&"current", &"left4dead", &"happy_wheels", &"tanky"]
 
 var _help_visible := true
 var _hit_marker_time := 0.0
@@ -87,22 +89,34 @@ func _unhandled_input(event: InputEvent) -> void:
 			_take_from_rack()
 		elif key_event.keycode == KEY_V:
 			_cycle_gore_style()
+		elif key_event.keycode >= KEY_5 and key_event.keycode <= KEY_8:
+			_pick_gore_style(GORE_KEY_STYLES[key_event.keycode - KEY_5])
+
+
+## Lab keys only. The gore runtime does not read the keyboard. The harness
+## calls `GoreDummy.set_gore_style` directly.
+func _cycle_gore_style() -> void:
+	if dummy == null or not dummy.has_method("cycle_gore_style"):
+		return
+	_show_gore_style(String(dummy.cycle_gore_style()))
+
+
+func _pick_gore_style(style: StringName) -> void:
+	if dummy == null or not dummy.has_method("set_gore_style"):
+		return
+	_show_gore_style(String(dummy.set_gore_style(style)))
+
+
+func _show_gore_style(label: String) -> void:
+	reset_lab()
+	_refresh_weapon_label()
+	if status_label:
+		status_label.text = "STYLE %s\nLMB fire  ·  5-8 or V style  ·  R reset" % label
 
 
 ## The room-level G action. The keyboard handler and the `gburst` harness both
 ## enter through here, so a measurement cannot accidentally bypass the gameplay
 ## branch by calling GoreDummy directly.
-## Lab key only. The gore runtime does not read the keyboard. The harness
-## calls `GoreDummy.set_gore_style` directly.
-func _cycle_gore_style() -> void:
-	if dummy == null or not dummy.has_method("cycle_gore_style"):
-		return
-	var label := String(dummy.cycle_gore_style())
-	reset_lab()
-	if status_label:
-		status_label.text = "STYLE %s\nLMB fire  ·  V style  ·  R reset" % label
-
-
 func trigger_g_burst() -> void:
 	if dummy:
 		dummy.force_gib_burst()
@@ -181,15 +195,24 @@ func _take_from_rack() -> void:
 		equip_weapon(slot)
 
 
-func _on_weapon_changed(_index: int, weapon_name: String) -> void:
-	if weapon_label:
-		weapon_label.text = weapon_name
+func _on_weapon_changed(_index: int, _weapon_name: String) -> void:
+	_refresh_weapon_label()
 
 
 func _refresh_weapon_label() -> void:
-	if weapon_label == null or arsenal == null:
+	if weapon_label == null:
 		return
-	weapon_label.text = arsenal.active_weapon_name()
+	var gun := ""
+	if arsenal:
+		gun = arsenal.active_weapon_name()
+	var gore := ""
+	if dummy and dummy.has_method("style_label"):
+		var key := GORE_KEY_STYLES.find(dummy.get_gore_style())
+		gore = "%d  %s" % [5 + maxi(key, 0), dummy.style_label()]
+	if gore == "":
+		weapon_label.text = gun
+	else:
+		weapon_label.text = gun + "\n" + gore
 
 
 func _on_dummy_reset() -> void:

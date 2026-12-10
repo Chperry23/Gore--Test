@@ -312,20 +312,24 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.84, 0.84, 0.82, 1)
 theme_override_font_sizes/font_size = 13
 text = "WASD  move     SPACE  jump     CTRL  crouch     ESC  release cursor     H  hide panel
-LMB  fire    1-4  weapons    E  take the rack gun under the crosshair
+LMB  fire    1-4  weapons    5-8  gore    E  take the rack gun under the crosshair
 G  gib burst     R  reset     V  cycle gore style"
 
 [node name="GoreTitle" type="Label" parent="HUD/Root/Help/HelpText"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.86, 0.33, 0.25, 1)
 theme_override_font_sizes/font_size = 12
-text = "GORE MODEL"
+text = "GORE  5-8"
 
 [node name="Notes" type="Label" parent="HUD/Root/Help/HelpText"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.66, 0.68, 0.72, 1)
 theme_override_font_sizes/font_size = 12
-text = "Head and limbs have independent thresholds. Rounds are physical projectiles that travel and drop; each one deals damage where it lands, and every severed gib is cut from the live skinned pose with a capped meat/bone face. The wall behind you holds an assault rifle, pump shotgun, frag grenade and MAC-10. G detaches every remaining limb. The target walks its patrol and turns to face you; a wound limps it and only a cut, a kill or a burst puts it down."
+text = "5 CURRENT — a hit is a puff and a wound. A cut opens the shirt, hinges the limb and lays the floor pool.
+6 LEFT 4 DEAD — the shirt opens and shows the seated organs. No loose debris.
+7 HAPPY WHEELS — a break spews and the pieces flop. Shoot a loose piece and it breaks further.
+8 TANKY — sprays rip the shirt open. A limb stays on until a close blast.
+V cycles the same four. R keeps the gore you picked. The name sits under the weapon."
 
 [node name="Weapon" type="Label" parent="HUD/Root"]
 layout_mode = 1
@@ -335,9 +339,9 @@ anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
 offset_left = -240.0
-offset_top = -62.0
+offset_top = -104.0
 offset_right = 240.0
-offset_bottom = -32.0
+offset_bottom = -28.0
 grow_horizontal = 2
 grow_vertical = 0
 theme_override_colors/font_color = Color(0.92, 0.7, 0.4, 1)

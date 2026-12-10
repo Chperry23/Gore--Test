@@ -25,6 +25,7 @@ const GUN_CAPTURE_DIR := "res://systems/procedural_gore/.backups/gun-captures"
 
 const BURST_FRAMES := [4, 16, 48, 120]
 const GRENADE_SCENE := preload("res://systems/procedural_gore/scenes/gore_grenade.tscn")
+const BLOOD_POOLS := preload("res://systems/procedural_gore/tools/harness/blood_pool_merge_check.gd")
 
 
 
@@ -88,6 +89,8 @@ func _ready() -> void:
 		mode = "reaction"
 	elif args.size() >= 2 and args[0] == "check" and args[1] == "ai":
 		mode = "ai"
+	elif args.size() >= 2 and args[0] == "check" and args[1] == "blood-pools":
+		mode = "blood-pools"
 	elif args.size() >= 2 and args[0] == "look" and args[1] == "model":
 		mode = "model"
 	elif args.size() >= 2 and args[0] == "look" and args[1] == "rig":
@@ -139,7 +142,7 @@ func _physics_process(_delta: float) -> void:
 			custom_started = true
 			_run_weapon_mode()
 		return
-	if mode == "neck" or mode == "cap" or mode == "attach" or mode == "torso" or mode == "pieces" or mode == "parts" or mode == "parts_view" or mode == "outside" or mode == "rack" or mode == "gun" or mode == "weapons" or mode == "standoff" or mode == "wall" or mode == "joints" or mode == "impulse" or mode == "reaction" 	or mode == "ai" or mode == "rig" or mode == "fpbody" or mode == "bake" or mode == "sheet" or mode == "movie" or mode == "blood-presentation" or mode == "read" or mode == "styles" or mode == "tanky":
+	if mode == "neck" or mode == "cap" or mode == "attach" or mode == "torso" or mode == "pieces" or mode == "parts" or mode == "parts_view" or mode == "outside" or mode == "rack" or mode == "gun" or mode == "weapons" or mode == "standoff" or mode == "wall" or mode == "joints" or mode == "impulse" or mode == "reaction" 	or mode == "ai" or mode == "rig" or mode == "fpbody" or mode == "bake" or mode == "sheet" or mode == "movie" or mode == "blood-presentation" or mode == "blood-pools" or mode == "read" or mode == "styles" or mode == "tanky":
 		if frame >= 3 and not custom_started:
 			custom_started = true
 			_run_weapon_mode()
@@ -482,6 +485,8 @@ func _run_weapon_mode() -> void:
 		failed = not (await _probe_styles())
 	elif mode == "tanky":
 		failed = not (await _probe_tanky())
+	elif mode == "blood-pools":
+		failed = not (await _check_blood_pools())
 	else:
 		failed = not (await _check_weapons())
 	get_tree().quit(1 if failed else 0)
@@ -3732,6 +3737,14 @@ func _check_ai() -> bool:
 
 
 
+
+
+func _check_blood_pools() -> bool:
+	var probe: Node = BLOOD_POOLS.new()
+	add_child(probe)
+	var ok: bool = await probe.run(room)
+	probe.queue_free()
+	return ok
 
 
 func _count_group(group: StringName) -> int:
