@@ -336,5 +336,5 @@ static func _assemble(surfs: Array, cap: Dictionary, cap_normal: Vector3, cap_ma
 			var lp: Vector3 = (e["p"] as Vector3) - centroid
 			outline.append(lp)
 			pts.append(lp)
-		append_ragged_cap(mesh, c - centroid, outline, cap_normal, cap_material, float(ring.size()) * 0.37 + c.x * 13.0, cap_material != null)
+		append_ragged_cap(mesh, c - centroid, outline, cap_normal, cap_material, float(ring.size()) * 0.37 + c.x * 13.0, false)
 	return {"mesh": mesh, "centroid": centroid, "points": pts}

@@ -22,6 +22,9 @@ uniform float roughness : hint_range(0.0, 1.0) = 0.80;
 uniform float zone_blood : hint_range(0.0, 1.0) = 0.0;
 uniform float u_time = 0.0;
 uniform bool rib_zone = false;
+// 1 on arms and legs: smaller wounds there tear wider meat and rawer, more
+// ragged edges for their size.
+uniform float raw_edge : hint_range(0.0, 1.0) = 0.0;
 // Gore tuning (VisceralGoreSettings).
 uniform float flesh_scale = 1.0;
 uniform float fat_amount = 1.0;
@@ -136,6 +139,7 @@ void fragment() {
 		bite += rip * (0.35 + fract(seed * 0.53) * 0.45);
 		// Some sectors stay almost clean cloth, so it is not a full ring.
 		float gap = smoothstep(0.48, 0.74, noise2d(dir * 2.6 + vec2(seed * 3.1, 4.8)));
+		bite *= 1.0 + 0.35 * raw_edge;
 		float radius_mul = max(0.42, 1.0 + bite);
 		vec2 torn = plane * mix(radius_mul, 1.05, gap * 0.8 * entry);
 		float d = length(vec3(torn, sz));
@@ -151,7 +155,7 @@ void fragment() {
 		min_hole = min(min_hole, d / hole_r);
 
 		// Torn meat around the hole: ragged and incomplete, not a uniform lip.
-		float flesh_outer = (inner_ratio < 0.02 ? 0.78 : mix(1.55, 2.10, stage_t)) * flesh_scale;
+		float flesh_outer = (inner_ratio < 0.02 ? 0.78 : mix(1.55, 2.10, stage_t)) * flesh_scale * (1.0 + 0.25 * raw_edge);
 		float tear = (e2 - 0.5) * 0.35 + (e3 - 0.5) * 0.18;
 		near_w = min(near_w, outer_d / max(flesh_outer, 0.5));
 		float f = 1.0 - smoothstep(flesh_outer - 0.16, flesh_outer + 0.05, outer_d + tear);

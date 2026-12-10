@@ -306,6 +306,7 @@ func _start_shader_warmup() -> void:
 		VisceralCharacter.SHADER_OUTER,
 		VisceralCharacter.SHADER_MUSCLE,
 		VisceralCharacter.SHADER_ANATOMY,
+		VisceralCharacter.SHADER_ANATOMY_MODEL,
 		VisceralBloodSystem.SHADER_DECAL,
 		VisceralBloodSystem.SHADER_MIST,
 	]:

@@ -141,7 +141,7 @@ static func _entry(skeleton: Skeleton3D, part: String, kind: String, zone: Strin
 ## bends with the body exactly as the clothes over it do instead of riding one
 ## bone rigidly, and pulls any vertex that lies outside the shell back inside
 ## it. Sets `skinned_mesh` (an ArrayMesh in bind space, drawn with the shell's
-## Skin) on each entry; an entry whose shell is missing keeps only `local_xf`.
+## Skin, its bind-space positions also in CUSTOM0) on each entry; an entry whose shell is missing keeps only `local_xf`.
 ## `zone_raw` is the partition's zone_raw: zone -> [{v, n, bi, bw, bpv}].
 static func skin_to_shell(parts: Array[Dictionary], skeleton: Skeleton3D, zone_raw: Dictionary) -> void:
 	var shell_count := 0
@@ -313,7 +313,17 @@ static func _skinned_mesh(src: Mesh, to_bind: Transform3D, grid: Dictionary, mat
 		arr[Mesh.ARRAY_INDEX] = arrays[Mesh.ARRAY_INDEX]
 		arr[Mesh.ARRAY_BONES] = bones
 		arr[Mesh.ARRAY_WEIGHTS] = weights
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		# Bind-space position in CUSTOM0, as on the shell, so wounds can reach the anatomy.
+		var c0 := PackedFloat32Array()
+		c0.resize(new_v.size() * 4)
+		for i in new_v.size():
+			c0[i * 4] = new_v[i].x
+			c0[i * 4 + 1] = new_v[i].y
+			c0[i * 4 + 2] = new_v[i].z
+			c0[i * 4 + 3] = 1.0
+		arr[Mesh.ARRAY_CUSTOM0] = c0
+		var flags := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, flags)
 		out.surface_set_material(out.get_surface_count() - 1, material)
 	return out
 
