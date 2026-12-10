@@ -55,7 +55,7 @@ func _ready() -> void:
 	if hit_marker != null:
 		hit_marker.modulate.a = 0.0
 	if status_label != null:
-		status_label.text = "VISCERAL GORE v2 READY\n1-4 Weapons · LMB Fire · R Reset"
+		status_label.text = "VISCERAL GORE v2 READY\n1-4 Weapons · Q Machete · LMB Fire · R Reset"
 	if event_feed_label != null:
 		event_feed_label.text = ""
 	_start_shader_warmup()
@@ -154,7 +154,7 @@ func reset_lab() -> void:
 	if event_feed_label != null:
 		event_feed_label.text = ""
 	if status_label != null:
-		status_label.text = "VISCERAL GORE v2 READY\n1-4 Weapons · LMB Fire · R Reset"
+		status_label.text = "VISCERAL GORE v2 READY\n1-4 Weapons · Q Machete · LMB Fire · R Reset"
 
 
 func _spawn_targets() -> void:
@@ -268,7 +268,7 @@ func _on_weapon_changed(_idx: int, _label: String) -> void:
 func _refresh_weapon_label() -> void:
 	if weapon_label == null or arsenal == null:
 		return
-	var names := ["1 ASSAULT RIFLE", "2 PUMP SHOTGUN", "3 FRAG GRENADE", "4 MAC-10"]
+	var names := ["1 ASSAULT RIFLE", "2 PUMP SHOTGUN", "3 FRAG GRENADE", "4 MAC-10", "Q MACHETE"]
 	var active: int = int(arsenal.call("get_active_index")) if arsenal.has_method("get_active_index") else 0
 	var out: Array[String] = []
 	for i in names.size():

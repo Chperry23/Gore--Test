@@ -215,7 +215,7 @@ theme_override_styles/panel = SubResource("StyleBox_panel")
 layout_mode = 2
 theme_override_colors/font_color = Color(0.88, 0.89, 0.92, 0.92)
 theme_override_font_sizes/font_size = 12
-text = "LMB Fire   ·   1 Rifle  2 Shotgun  3 Frag  4 MAC-10
+text = "LMB Fire   ·   1 Rifle  2 Shotgun  3 Frag  4 MAC-10  Q Machete
 Head: 1 shot = skull/brain, 2nd/shotgun = HEAD POP
 Torso: Ribs, heart, lungs, liver, stomach, kidneys + guts
 Shoot severed limbs/organs to slice them apart

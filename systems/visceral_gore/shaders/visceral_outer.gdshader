@@ -205,11 +205,18 @@ void fragment() {
 		near_w = min(near_w, outer_d / max(flesh_outer, 0.5));
 		float f = 1.0 - smoothstep(flesh_outer - 0.16, flesh_outer + 0.05, outer_d + tear);
 		f *= mix(1.0, 0.15, gap * entry);
+		// Torn meat stays near the wound: a tall wound's halo must not climb a
+		// neck onto the chin, which only the soak-free hole itself may reach.
+		float wound_up = 1.0 / max(length(r2.xyz), 1e-4);
+		float wound_above = -dot(v_bind_pos - r0.xyz, gravity_bind);
+		f *= 1.0 - smoothstep(wound_up * 1.1, wound_up * 1.8, wound_above);
 		flesh = max(flesh, f);
 		flesh_depth = max(flesh_depth, f * (1.0 - smoothstep(hole_r, flesh_outer, outer_d)));
-		// Fat only in broken patches on the cut, never a yellow ring.
-		float fat_band = smoothstep(hole_r * 0.90, hole_r * 1.05, d) * (1.0 - smoothstep(hole_r * 1.05, hole_r * 1.55, outer_d));
-		float fat_patch = smoothstep(0.62, 0.78, noise2d(dir * 3.3 + vec2(seed * 5.1, 1.4)));
+		// Fat is the thin layer just under the skin, so it shows as broken
+		// patches along the torn edge, never as wedges reaching into the hole.
+		float fat_band = smoothstep(flesh_outer * 0.80, flesh_outer * 0.86, outer_d + tear)
+			* (1.0 - smoothstep(flesh_outer * 0.90, flesh_outer * 0.97, outer_d + tear));
+		float fat_patch = smoothstep(0.55, 0.75, noise2d(dir * 8.5 + vec2(seed * 5.1, 1.4)));
 		fat_lip = max(fat_lip, fat_band * fat_patch * (1.0 - gap));
 		// Bruise sits on one side of the entry and breaks up, not a dark collar.
 		float bruise_side = pow(clamp(dot(dir, vec2(cos(seed * 0.6), sin(seed))), 0.0, 1.0), 1.6);
@@ -234,12 +241,18 @@ void fragment() {
 			skin = max(skin, band * patchy * (1.0 - gap * entry * 0.8));
 		}
 
+		// Blood runs down and soaks sideways, but never climbs: above the
+		// wound's own height the soak fades out within a radius, so a wound at
+		// the collar does not paint the chin and face.
+		float no_climb = 1.0 - smoothstep(wound_up * 0.9, wound_up * 1.8, wound_above);
 		// Blood soak follows the torn outline instead of a second perfect ring.
 		float soak_outer = flesh_outer * mix(1.15, 1.7, soak_grow);
 		float edge_band = (1.0 - smoothstep(flesh_outer * 0.85, soak_outer, outer_d + tear)) * smoothstep(flesh_outer * 0.45, flesh_outer * 0.9, outer_d);
 		edge_band *= mix(1.0, 0.25, gap * 0.65);
 		float clot_band = (1.0 - smoothstep(flesh_outer * 0.7, flesh_outer * 1.15, outer_d + tear))
 			* smoothstep(hole_r, flesh_outer * 0.55, outer_d);
+		edge_band *= no_climb;
+		clot_band *= no_climb;
 		soak = max(soak, edge_band * 0.96 * (soak_enabled ? 1.0 : 0.0));
 		lip_clot = max(lip_clot, clot_band);
 		wetness = max(wetness, (edge_band * 0.85 + clot_band) * fresh);

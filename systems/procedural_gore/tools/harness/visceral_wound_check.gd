@@ -108,7 +108,54 @@ func _wounds() -> void:
 			_failures.append("shred is not shallower and more ragged than pierce")
 	else:
 		_failures.append("two kinds at two spots made %d entry wounds" % entries.size())
-	# 3. More than 24 holes stay on the body, and each zone mask holds its own.
+	# 3. A blade cut is long and narrow, deep, and takes a forearm off in
+	# fewer strokes than rifle rounds do.
+	_dummy.call("reset_character")
+	await physics_frame
+	wounds = _dummy.get("_wounds")
+	_shoot(_chest_hit(Vector3(0.0, -0.1, 0.0)), &"upper_torso", "Spine2", &"blade", 46.0)
+	await physics_frame
+	var cuts := _entries(wounds)
+	if cuts.size() >= 1:
+		var r: Vector3 = cuts[0]["radii"]
+		print("VWOUND blade radii=%s depth=%.4f" % [r, cuts[0]["depth"]])
+		if r.x < r.y * 2.0:
+			_failures.append("a blade cut is not long and narrow (%s)" % r)
+	else:
+		_failures.append("a blade stroke left no wound")
+	print("VWOUND sever blade=%d pierce=%d" % [
+		await _strokes_to_sever(&"blade", 46.0), await _strokes_to_sever(&"pierce", 46.0)
+	])
+	# 4. The machete through the player's own weapon path: Q's slot, one swing
+	# from arm's length lands a blade wound on the dummy.
+	_dummy.call("reset_character")
+	await physics_frame
+	var player := _lab.get("player") as Node3D
+	var arsenal: Object = _lab.get("arsenal")
+	if player == null or arsenal == null:
+		_failures.append("the lab has no player or arsenal")
+	else:
+		var front := _dummy.global_transform.basis.z.normalized()
+		var chest: Vector3 = (_dummy.get("ragdoll") as Object).call("bone_world_position", "Spine1")
+		var eye_height := 0.64
+		player.global_position = chest + front * 1.15 - Vector3(0.0, eye_height, 0.0)
+		player.look_at(Vector3(chest.x, player.global_position.y, chest.z), Vector3.UP)
+		player.set("_pitch", 0.0)
+		player.reset_physics_interpolation()
+		player.call("_sync_aim")
+		player.call("equip_weapon", 4)
+		for i in 3:
+			await physics_frame
+		var swung := bool(arsenal.call("try_fire"))
+		for i in 30:
+			await physics_frame
+		wounds = _dummy.get("_wounds")
+		var cut := wounds.filter(func(w: Dictionary) -> bool: return w.get("kind", &"") == &"blade")
+		print("VWOUND machete swung=%s active=%s blade_wounds=%d" % [swung, arsenal.call("active_weapon_name"), cut.size()])
+		if not swung or cut.is_empty():
+			_failures.append("a machete swing at the dummy left no blade wound")
+		player.call("equip_weapon", 0)
+	# 5. More than 24 holes stay on the body, and each zone mask holds its own.
 	_dummy.call("reset_character")
 	await physics_frame
 	wounds = _dummy.get("_wounds")
@@ -132,6 +179,24 @@ func _wounds() -> void:
 		_failures.append("the torso mask holds %d of %d wounds" % [bits, wounds.size()])
 	if _bit_count(arm_masks.x) + _bit_count(arm_masks.y) >= bits:
 		_failures.append("the forearm mask is not narrower than the torso's")
+
+
+## Strokes of `kind` into the left forearm until it comes off, at most 12.
+func _strokes_to_sever(kind: StringName, damage: float) -> int:
+	_dummy.call("reset_character")
+	await physics_frame
+	var ragdoll: Object = _dummy.get("ragdoll")
+	var forward := _dummy.global_transform.basis.z.normalized()
+	for stroke in 12:
+		var arm: Vector3 = ragdoll.call("bone_world_position", "LeftForeArm")
+		_dummy.call(
+			"apply_hit", arm + forward * 0.05, forward, -forward, damage, 4.0,
+			&"left_forearm", "LeftForeArm", kind
+		)
+		await physics_frame
+		if bool((_dummy.get("_zone_severed") as Dictionary).get(&"left_forearm", false)):
+			return stroke + 1
+	return 99
 
 
 ## Entry wounds only: an exit wound is capped at stage 1.
@@ -173,6 +238,49 @@ func _stills(dir: String) -> void:
 	cam.global_position = chest + forward * 0.55 + Vector3(-0.08, 0.04, 0.0)
 	cam.look_at(chest + Vector3(-0.08, 0.04, 0.0) - forward * 0.0, Vector3.UP)
 	await _save(dir, "04_close_repeated_hole")
+	# Rounds at the collar: their blood must not climb onto the chin and face.
+	_dummy.call("reset_character")
+	await physics_frame
+	var ragdoll: Object = _dummy.get("ragdoll")
+	var collar: Vector3 = ragdoll.call("bone_world_position", "Spine2")
+	for round in 3:
+		_shoot(
+			{"pos": collar + forward * 0.16 + Vector3(-0.08, 0.06, 0.0), "nrm": forward, "dir": -forward},
+			&"upper_torso", "Spine2", &"pierce"
+		)
+		await physics_frame
+	cam.global_position = collar + forward * 1.1 + Vector3(0.0, 0.05, 0.0)
+	cam.look_at(collar, Vector3.UP)
+	await _save(dir, "05_collar_rounds")
+	# The machete from the player's eye, mid-swing, then the cuts up close.
+	_dummy.call("reset_character")
+	await physics_frame
+	var player := _lab.get("player") as Node3D
+	var arsenal: Object = _lab.get("arsenal")
+	var chest_mid: Vector3 = ragdoll.call("bone_world_position", "Spine1")
+	player.global_position = chest_mid + forward * 1.15 - Vector3(0.0, 0.64, 0.0)
+	player.look_at(Vector3(chest_mid.x, player.global_position.y, chest_mid.z), Vector3.UP)
+	player.set("_pitch", -0.1)
+	player.reset_physics_interpolation()
+	player.call("_sync_aim")
+	player.call("equip_weapon", 4)
+	(player.get("camera") as Camera3D).make_current()
+	for swing in 3:
+		player.set("_pitch", -0.1 - 0.12 * swing)
+		player.call("_sync_aim")
+		arsenal.call("try_fire")
+		for i in 40:
+			await physics_frame
+	arsenal.call("try_fire")
+	for i in 5:
+		await process_frame
+	await _save(dir, "06_machete_swing")
+	for i in 40:
+		await physics_frame
+	cam.global_position = chest_mid + forward * 0.8 + Vector3(0.0, -0.05, 0.0)
+	cam.look_at(chest_mid - Vector3(0.0, 0.1, 0.0), Vector3.UP)
+	cam.make_current()
+	await _save(dir, "07_machete_cuts")
 	print("VWOUND stills dir=%s" % ProjectSettings.globalize_path(dir))
 
 

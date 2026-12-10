@@ -1,0 +1,56 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://systems/procedural_gore/scripts/gore_melee.gd" id="1_melee"]
+
+[sub_resource type="StandardMaterial3D" id="Steel"]
+albedo_color = Color(0.62, 0.64, 0.66, 1)
+metallic = 0.85
+roughness = 0.32
+
+[sub_resource type="StandardMaterial3D" id="Grip"]
+albedo_color = Color(0.09, 0.07, 0.06, 1)
+roughness = 0.85
+
+[sub_resource type="BoxMesh" id="BladeMesh"]
+material = SubResource("Steel")
+size = Vector3(0.006, 0.055, 0.46)
+
+[sub_resource type="BoxMesh" id="TipMesh"]
+material = SubResource("Steel")
+size = Vector3(0.006, 0.035, 0.06)
+
+[sub_resource type="BoxMesh" id="GripMesh"]
+material = SubResource("Grip")
+size = Vector3(0.028, 0.034, 0.14)
+
+[node name="GoreMelee" type="Node3D" node_paths=PackedStringArray("view_model")]
+script = ExtResource("1_melee")
+view_model = NodePath("ViewModel")
+damage = 46.0
+impulse = 4.5
+fire_interval = 0.55
+muzzle_speed = 120.0
+spread_degrees = 0.0
+eject_shell = false
+tracer_enabled = false
+recoil_kick = 0.02
+recoil_rotation_degrees = 1.5
+camera_shake = 0.006
+thump_pitch = 1.45
+damage_kind = &"blade"
+
+[node name="ViewModel" type="Node3D" parent="."]
+position = Vector3(0.3, -0.3, -0.42)
+rotation = Vector3(0.35, 0.1, -0.25)
+
+[node name="Grip" type="MeshInstance3D" parent="ViewModel"]
+mesh = SubResource("GripMesh")
+
+[node name="Blade" type="MeshInstance3D" parent="ViewModel"]
+position = Vector3(0, 0.008, -0.3)
+mesh = SubResource("BladeMesh")
+
+[node name="Tip" type="MeshInstance3D" parent="ViewModel"]
+position = Vector3(0, 0.018, -0.55)
+rotation = Vector3(-0.45, 0, 0)
+mesh = SubResource("TipMesh")

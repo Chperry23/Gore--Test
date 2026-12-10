@@ -24,6 +24,8 @@ var max_range := 140.0
 var hit_mask := 1 | 2 | 16
 ## Wound kind handed to a visceral target: a key of VisceralCharacter.WOUND_KINDS.
 var damage_kind: StringName = &"pierce"
+## False for a melee strike: it resolves like a round but draws no streak.
+var show_tracer := true
 
 var _direction := Vector3.FORWARD
 var _launch_origin := Vector3.ZERO
@@ -165,6 +167,8 @@ static func shared_tracer_material() -> StandardMaterial3D:
 
 
 func _build_tracer() -> void:
+	if not show_tracer:
+		return
 	if _shared_tracer_mesh == null:
 		_shared_tracer_mesh = BoxMesh.new()
 		_shared_tracer_mesh.size = Vector3.ONE

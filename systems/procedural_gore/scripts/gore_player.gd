@@ -267,6 +267,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_mouse_captured(not _mouse_captured)
 		elif key_event.keycode >= KEY_1 and key_event.keycode <= KEY_4:
 			equip_weapon(key_event.keycode - KEY_1)
+		elif key_event.keycode == KEY_Q:
+			# Quick melee: the machete is the arsenal's fifth slot.
+			equip_weapon(4)
 
 
 func _physics_process(delta: float) -> void:

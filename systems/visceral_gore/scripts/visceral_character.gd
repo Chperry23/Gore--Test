@@ -29,13 +29,16 @@ const MAX_WOUNDS := 48
 const WOUND_ROWS := 5
 ## Per damage kind: radius scale, flesh eroded per hit in metres, extra edge
 ## rag, bruise reach past the torn edge (wound radii), dent at full depth in
-## metres, and extra tear chance on a hit. Pierce is a rifle or SMG round,
-## shred a shotgun pellet, blast grenade trauma, blunt a future melee hit.
+## metres, extra tear chance on a hit, the wound's stretch along / across the
+## stroke, and the multiplier on the limb or head damage that counts toward a
+## sever. Pierce is a rifle or SMG round, shred a shotgun pellet, blast grenade
+## trauma, blade a machete cut, blunt a club.
 const WOUND_KINDS := {
-	&"pierce": {"radius": 1.0, "depth": 0.014, "rag": 0.0, "bruise": 0.5, "dent": 0.004, "tear": 0.0},
-	&"shred": {"radius": 1.35, "depth": 0.008, "rag": 0.55, "bruise": 0.9, "dent": 0.006, "tear": 0.2},
-	&"blast": {"radius": 1.6, "depth": 0.02, "rag": 0.8, "bruise": 1.6, "dent": 0.010, "tear": 0.0},
-	&"blunt": {"radius": 0.8, "depth": 0.005, "rag": 0.15, "bruise": 2.2, "dent": 0.012, "tear": 0.0},
+	&"pierce": {"radius": 1.0, "depth": 0.014, "rag": 0.0, "bruise": 0.5, "dent": 0.004, "tear": 0.0, "stretch": Vector2(1.0, 1.0), "sever": 1.0},
+	&"shred": {"radius": 1.35, "depth": 0.008, "rag": 0.55, "bruise": 0.9, "dent": 0.006, "tear": 0.2, "stretch": Vector2(1.0, 1.0), "sever": 1.0},
+	&"blast": {"radius": 1.6, "depth": 0.02, "rag": 0.8, "bruise": 1.6, "dent": 0.010, "tear": 0.0, "stretch": Vector2(1.0, 1.0), "sever": 1.0},
+	&"blade": {"radius": 1.0, "depth": 0.03, "rag": 0.1, "bruise": 0.15, "dent": 0.002, "tear": 0.5, "stretch": Vector2(2.6, 0.38), "sever": 1.8},
+	&"blunt": {"radius": 0.8, "depth": 0.005, "rag": 0.15, "bruise": 2.2, "dent": 0.012, "tear": 0.0, "stretch": Vector2(1.0, 1.0), "sever": 0.6},
 }
 const GROUP_VISCERAL_TARGET := &"visceral_target"
 
@@ -397,7 +400,9 @@ func _apply_hit_impl(
 	var applied := damage * mult
 
 	var prev_z_dmg := float(_zone_damage.get(zone, 0.0))
-	var new_z_dmg := prev_z_dmg + applied
+	# A blade takes a limb or head off in fewer strokes; a club rarely does.
+	var sever_mul := 1.0 if (zone == &"upper_torso" or zone == &"lower_torso") else float(WOUND_KINDS[_hit_kind]["sever"])
+	var new_z_dmg := prev_z_dmg + applied * sever_mul
 	_zone_damage[zone] = new_z_dmg
 	var hits := int(_zone_hits.get(zone, 0)) + 1
 	_zone_hits[zone] = hits
@@ -1321,8 +1326,9 @@ func _add_wound(
 		return next_stage
 
 	var init_r := _initial_wound_radii(zone, damage)
-	init_r.x *= float(kind["radius"])
-	init_r.y *= float(kind["radius"])
+	var stretch: Vector2 = kind["stretch"]
+	init_r.x *= float(kind["radius"]) * stretch.x
+	init_r.y *= float(kind["radius"]) * stretch.y
 	var depth := minf(float(kind["depth"]) * (1.6 if heavy else 1.0), flesh_depth)
 	var stage := 2 if heavy and max_stage >= 2 else 1
 	stage = maxi(stage, mini(max_stage, _depth_stage(depth / flesh_depth)))
@@ -1352,7 +1358,8 @@ func _add_wound(
 	# no two entry holes share the same silhouette.
 	init_r.x *= (1.0 + obliquity * 0.75) * _rng.randf_range(0.72, 1.18)
 	init_r.y *= _rng.randf_range(0.68, 1.12)
-	if _rng.randf() > 0.45:
+	# A stretched kind (a blade's cut) keeps its long axis along the stroke.
+	if stretch == Vector2.ONE and _rng.randf() > 0.45:
 		var swap := init_r.x
 		init_r.x = init_r.y * _rng.randf_range(0.85, 1.25)
 		init_r.y = swap * _rng.randf_range(0.75, 1.05)

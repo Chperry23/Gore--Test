@@ -2611,3 +2611,30 @@ shaders compile and the repeated hole reads as a sunken crater. The face smear
 and the gold star facets at the collar in those stills are on main too.
 All seven procedural gates unchanged (weapons OK, standoff 510->474, settle 146,
 joints 62.1/45.8/29.8/56.1, impulse 0.780/0.675/0.567, cap OK, parts OK).
+
+## Collar smear, fat wedges, machete (2026-12-10)
+
+- **Face smear.** A torso wound at the collar soaked and "fleshed" the chin and
+  mouth: the outer shader's soak, clot and torn-meat bands only measure distance
+  in the wound's own face plane, so anything within reach of a tall collar
+  wound got blood, including the head zone above it. Now soak and clot fade
+  from 0.9 to 1.8 wound radii above the wound centre along the zone's bind
+  gravity, and torn meat from 1.1 to 1.8. `05_collar_rounds` (three rounds at
+  Spine2): the face is clean.
+- **Gold star facets.** Not geometry: hiding each mesh in turn only changed the
+  frame when the upper-torso shell was hidden. The fat lip was a band from the
+  hole edge to 1.55 hole radii with patches chosen by a low-frequency noise of
+  the direction around the wound, so on a big torn wound it drew radial gold
+  wedges into the hole. Fat is now a thin band just inside the torn cloth edge
+  (0.80-0.97 of the meat halo), patched at a finer angular frequency.
+- **Machete.** `GoreMelee extends GoreGun` (arsenal slot 4, key Q): a 0.11 s
+  wind-up, then nine rays sweep a 28 degree arc within 1.9 m and the hit
+  nearest the crosshair is struck by a tracer-free GoreProjectile, so every
+  target type takes it through the existing hit path. Kind `blade`: 2.6 x 0.38
+  stretch along the stroke (no random axis swap), 0.03 m depth per cut, small
+  bruise, 50 % tear, and 1.8x limb/head sever damage (`blunt` is 0.6x).
+  Measured on the dummy's left forearm at 46 damage: blade severs in 1 stroke,
+  pierce in 2. Through the player's own arsenal path one swing at 1.15 m left
+  blade wounds (`visceral_wound_check -- wounds`).
+- Gates unchanged: weapons OK, standoff 510->474, settle 146, joints
+  62.1/45.8/29.8/56.1, impulse 0.780/0.675/0.567, cap OK, parts OK; boot 0.
