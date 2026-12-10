@@ -133,34 +133,46 @@ func _physics_process(delta: float) -> void:
 
 
 ## Directional fluid impact spray: fine billowing crimson aerosol mist +
-## varied multi-scale arcing droplets + unfurling wall/floor exit splatters!
+## varied multi-scale arcing droplets + unfurling wall/floor exit splatters.
+## `exits` says whether the round left the body. A round that stays in only
+## throws back-spatter out of the entry; one that leaves throws the heavy
+## forward cone, tissue and the wall/floor streaks from `exit_pos` (when finite),
+## otherwise from a point just past the entry.
 func spawn_bullet_impact(
 	hit_pos: Vector3,
 	hit_normal: Vector3,
 	shot_dir: Vector3,
 	damage: float,
-	stage: int = 1
+	stage: int = 1,
+	exits: bool = true,
+	exit_pos: Vector3 = Vector3.INF
 ) -> void:
 	var dir := shot_dir.normalized() if shot_dir.length_squared() > 0.0001 else Vector3.FORWARD
 	var nrm := hit_normal.normalized() if hit_normal.length_squared() > 0.0001 else -dir
 	var power := clampf(damage / 40.0, 0.5, 3.0)
+	var out_pos := exit_pos if exit_pos.is_finite() else hit_pos + dir * 0.08
 
 	# Small, fast-dissipating aerosol puffs (large slow clouds read as flat cards).
 	spawn_mist(hit_pos + nrm * 0.03, nrm * 0.9 + Vector3(0, 0.15, 0), 0.10 + 0.03 * stage, 0.20, 0.45)
-	if stage >= 2 or power >= 1.2:
-		spawn_mist(hit_pos + dir * 0.12, dir * 1.6 + Vector3(0, 0.10, 0), 0.14 + 0.04 * stage, 0.24, 0.50)
+	if exits and (stage >= 2 or power >= 1.2):
+		spawn_mist(out_pos + dir * 0.04, dir * 1.6 + Vector3(0, 0.10, 0), 0.14 + 0.04 * stage, 0.24, 0.50)
 
-	# Dense fine exit spray cone along the bullet path + small entry back-spatter.
-	spawn_directional_spray(hit_pos + dir * 0.06, dir, int(30 + stage * 14 + power * 10), 4.5, 11.0 + power * 2.0, 0.26, 1.0)
+	# Small entry back-spatter always; the dense fine cone only where the round comes out.
 	spawn_directional_spray(hit_pos + nrm * 0.02, nrm, int(10 + stage * 5), 2.0, 5.0, 0.45, 0.8)
+	if exits:
+		spawn_directional_spray(out_pos + dir * 0.02, dir, int(30 + stage * 14 + power * 10), 4.5, 11.0 + power * 2.0, 0.26, 1.0)
 	# Real tissue bits torn out of the wound.
 	spawn_bits(hit_pos + nrm * 0.02, (nrm * 0.6 - dir * 0.2 + Vector3(0, 0.25, 0)).normalized(), 2 + stage * 2, 1.6, 3.6)
-	spawn_bits(hit_pos + dir * 0.08, (dir + Vector3(0, 0.15, 0)).normalized(), 1 + stage, 2.5, 5.0)
+	if exits:
+		spawn_bits(out_pos + dir * 0.02, (dir + Vector3(0, 0.15, 0)).normalized(), 1 + stage, 2.5, 5.0)
 
-	# Multi-scale ballistic spray: mix of fast fine mist droplets & heavier arterial globs!
+	# Multi-scale ballistic spray: mix of fast fine mist droplets & heavier arterial globs.
+	# Without an exit every droplet leaves through the entry, and fewer of them.
 	var drop_count := clampi(int(10 + stage * 5 + power * 4), 10, 30)
+	if not exits:
+		drop_count = clampi(int(drop_count * 0.45), 5, 14)
 	for i in drop_count:
-		var back_side := i >= drop_count / 3
+		var back_side := exits and i >= drop_count / 3
 		var base_dir := dir if back_side else (nrm * 0.75 - dir * 0.25).normalized()
 		var spread := Vector3(
 			_rng.randf_range(-0.42, 0.42),
@@ -172,11 +184,13 @@ func spawn_bullet_impact(
 		if not back_side:
 			speed *= 0.72
 		var radius := _rng.randf_range(0.0055, 0.011) if is_fine else _rng.randf_range(0.012, 0.022)
-		var origin := hit_pos + (dir * 0.14 if back_side else nrm * 0.03)
+		var origin := out_pos + dir * 0.04 if back_side else hit_pos + nrm * 0.03
 		_add_droplet(origin, (base_dir + spread).normalized() * speed, radius, back_side or not is_fine)
 
 	# A couple of exit streaks. More than that recycled the decal pool and the
-	# previous shot's blood vanished.
+	# previous shot's blood vanished. No exit, no streaks on the wall behind.
+	if not exits:
+		return
 	var space := get_world_3d().direct_space_state
 	if space == null:
 		return
@@ -188,7 +202,7 @@ func spawn_bullet_impact(
 			_rng.randf_range(-0.28, 0.28)
 		)
 		var ray_dir := (dir + cone).normalized()
-		var from := hit_pos + dir * 0.10
+		var from := out_pos + dir * 0.02
 		var to := from + ray_dir * 5.2
 		var q := PhysicsRayQueryParameters3D.create(from, to, WORLD_MASK)
 		q.collide_with_bodies = true

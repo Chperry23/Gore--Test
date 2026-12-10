@@ -59,6 +59,7 @@ var _zone_damage: Dictionary = {}      # zone -> float
 var _zone_hits: Dictionary = {}        # zone -> int
 var _zone_severed: Dictionary = {}     # zone -> bool
 var _zone_blood_stain: Dictionary = {} # zone -> float
+var _zone_bone_idx: Dictionary = {}    # zone -> skeleton bone index, -1 if missing
 
 var _muscle_mat_carve: ShaderMaterial
 var _muscle_mat_solid: ShaderMaterial
@@ -144,6 +145,7 @@ func _process(delta: float) -> void:
 		for z in _zone_materials:
 			for sm in (_zone_materials[z] as Array):
 				(sm as ShaderMaterial).set_shader_parameter("u_time", _shader_time)
+		_sync_wound_gravity()
 	if ragdoll != null and ragdoll.is_active():
 		ragdoll.sync_to_skeleton()
 	_sync_anatomy_and_muscles()
@@ -235,8 +237,11 @@ func apply_hit(
 	zone: StringName,
 	bone_short: String
 ) -> void:
-	_apply_hit_impl(hit_pos, hit_normal, shot_dir, damage, impulse, zone, bone_short)
-	_try_exit_wound(hit_pos, shot_dir, damage, zone)
+	# Find the exit before the hit changes the body, so the spray knows whether
+	# the round left it and where.
+	var exit := _find_exit(hit_pos, shot_dir, damage, zone)
+	_apply_hit_impl(hit_pos, hit_normal, shot_dir, damage, impulse, zone, bone_short, exit)
+	_try_exit_wound(exit, shot_dir, damage)
 	_apply_flinch(hit_pos, shot_dir, damage, zone, bone_short)
 	if no_collapse:
 		# The dummy keeps every wound but always stays standing and alive.
@@ -246,46 +251,69 @@ func apply_hit(
 		status_changed.emit(_health, max_health, "DUMMY · " + String(zone).replace("_", " ").to_upper(), true)
 
 
-## A round with enough energy leaves the body: find where it comes out by casting
-## back from beyond the body against this character's own hit shapes, then open
-## a ragged exit wound there that sprays and keeps bleeding.
-func _try_exit_wound(hit_pos: Vector3, shot_dir: Vector3, damage: float, entry_zone: StringName) -> void:
-	if _obliterated or damage < 24.0 or _zone_severed.get(entry_zone, false):
-		return
-	var dir := shot_dir.normalized() if shot_dir.length_squared() > 0.0001 else Vector3.FORWARD
+## Where a round with enough energy leaves the part it entered: cast back from
+## beyond the body against the same zone's own hit shape. Returns {} when the
+## round stays in the body. A shape of another zone or body on that line is
+## skipped, so an arm shot never opens an exit wound on the torso behind it.
+## Keys: position, normal, zone, bone_short.
+func _find_exit(hit_pos: Vector3, shot_dir: Vector3, damage: float, entry_zone: StringName) -> Dictionary:
+	if _obliterated or _zone_severed.get(entry_zone, false):
+		return {}
+	# A limb or skull is thin enough for a pistol round or a pellet to pass through;
+	# a torso needs a rifle round.
+	var is_torso := entry_zone == &"upper_torso" or entry_zone == &"lower_torso"
+	if damage < (24.0 if is_torso else 12.0):
+		return {}
+	if not is_inside_tree():
+		return {}
 	var space := get_world_3d().direct_space_state
 	if space == null:
-		return
+		return {}
+	var dir := shot_dir.normalized() if shot_dir.length_squared() > 0.0001 else Vector3.FORWARD
 	var far := hit_pos + dir * 0.75
 	var q := PhysicsRayQueryParameters3D.create(far, hit_pos + dir * 0.02, VisceralRagdoll.HITBOX_LAYER | VisceralRagdoll.RAGDOLL_LAYER)
 	q.collide_with_areas = false
 	var excluded: Array[RID] = []
-	for _attempt in 5:
+	for _attempt in 6:
 		q.exclude = excluded
 		var res := space.intersect_ray(q)
 		if res.is_empty():
-			return
+			return {}
 		var col: Object = res["collider"]
-		if col != null and col.get("owner_char") == self:
-			var exit_zone: StringName = col.get("zone")
-			var exit_bone: String = col.get("bone_short")
-			if _zone_severed.get(exit_zone, false):
-				return
-			var exit_pos: Vector3 = res["position"]
-			var exit_nrm: Vector3 = res["normal"]
-			_reveal_zone_muscles(exit_zone)
-			# Exit wounds tear wider and rawer than the entry, but stay a surface wound so
-			# front and back holes never line up into a see-through tunnel.
-			var stage := _add_wound(exit_zone, exit_bone, exit_pos, exit_nrm, minf(damage * 1.3, 58.0), 1)
-			if blood_system != null and is_instance_valid(blood_system):
-				blood_system.spawn_directional_spray(exit_pos, (dir + exit_nrm * 0.3).normalized(), int(40 + damage), 4.0, 10.0, 0.30, 1.0)
-				blood_system.spawn_bits(exit_pos, (dir + Vector3(0, 0.1, 0)).normalized(), 3 + stage, 2.5, 5.5)
-				var anchor := _bone_anchor(exit_bone)
-				if anchor != null:
-					var local_off := anchor.global_transform.affine_inverse() * exit_pos
-					blood_system.add_active_bleeder(anchor, local_off.limit_length(0.22), 9.0, 1.0, false)
-			return
+		if col != null and col.get("owner_char") == self and col.get("zone") == entry_zone:
+			return {
+				"position": res["position"],
+				"normal": res["normal"],
+				"zone": entry_zone,
+				"bone_short": col.get("bone_short"),
+			}
 		excluded.append(res["rid"])
+	return {}
+
+
+## Opens the ragged exit wound `_find_exit` found, and keeps it bleeding. The
+## exit spray itself comes from `VisceralBloodSystem.spawn_bullet_impact`.
+func _try_exit_wound(exit: Dictionary, shot_dir: Vector3, damage: float) -> void:
+	if exit.is_empty() or _obliterated:
+		return
+	var exit_zone: StringName = exit["zone"]
+	if _zone_severed.get(exit_zone, false):
+		return
+	var dir := shot_dir.normalized() if shot_dir.length_squared() > 0.0001 else Vector3.FORWARD
+	var exit_pos: Vector3 = exit["position"]
+	var exit_nrm: Vector3 = exit["normal"]
+	var exit_bone: String = exit["bone_short"]
+	_reveal_zone_muscles(exit_zone)
+	# Exit wounds tear wider and rawer than the entry, but stay a surface wound so
+	# front and back holes never line up into a see-through tunnel. The shot
+	# direction is reversed: the exit face looks along the round, not against it.
+	var stage := _add_wound(exit_zone, exit_bone, exit_pos, exit_nrm, minf(damage * 1.3, 58.0), 1, -dir)
+	if blood_system != null and is_instance_valid(blood_system):
+		blood_system.spawn_bits(exit_pos, (dir + Vector3(0, 0.1, 0)).normalized(), 2 + stage, 2.5, 5.5)
+		var anchor := _bone_anchor(exit_bone)
+		if anchor != null:
+			var local_off := anchor.global_transform.affine_inverse() * exit_pos
+			blood_system.add_active_bleeder(anchor, local_off.limit_length(0.22), 9.0, 1.0, false)
 
 
 func _apply_flinch(hit_pos: Vector3, shot_dir: Vector3, damage: float, zone: StringName, bone_short: String) -> void:
@@ -326,7 +354,8 @@ func _apply_hit_impl(
 	damage: float,
 	impulse: float,
 	zone: StringName,
-	bone_short: String
+	bone_short: String,
+	exit: Dictionary = {}
 ) -> void:
 	if _obliterated or _zone_severed.get(zone, false):
 		return
@@ -374,7 +403,9 @@ func _apply_hit_impl(
 
 	# Directional entry mist + ballistic blood droplets + wall/floor exit streaks!
 	if blood_system != null and is_instance_valid(blood_system):
-		blood_system.spawn_bullet_impact(hit_pos, nrm, dir, applied, stage)
+		var exits := not exit.is_empty()
+		var exit_pos: Vector3 = exit["position"] if exits else Vector3.INF
+		blood_system.spawn_bullet_impact(hit_pos, nrm, dir, applied, stage, exits, exit_pos)
 		# Attach a continuous dripping wound bleeder on Stage 2+ hits so wounded
 		# guards actively leave blood drip trails as they walk or stumble!
 		if stage >= 2:
@@ -1877,6 +1908,28 @@ func _sync_wound_uniforms() -> void:
 		for sm in (_zone_materials[z] as Array):
 			(sm as ShaderMaterial).set_shader_parameter("wound_count", cnt)
 			(sm as ShaderMaterial).set_shader_parameter("wound_tex", _wound_tex)
+
+
+## Gives each zone's shell the world down direction in bind space, from that
+## zone's primary bone, so wound rivulets follow gravity in any pose.
+func _sync_wound_gravity() -> void:
+	if skeleton == null or not skeleton.is_inside_tree():
+		return
+	var skel_inv := skeleton.global_transform.basis.inverse()
+	for z in _zone_materials:
+		var b_idx := int(_zone_bone_idx.get(z, -2))
+		if b_idx == -2:
+			b_idx = VisceralMeshPartitioner.find_bone_clean(skeleton, _primary_bone_for_zone(z))
+			_zone_bone_idx[z] = b_idx
+		if b_idx < 0:
+			continue
+		var to_bind := skeleton.get_bone_global_rest(b_idx).basis * skeleton.get_bone_global_pose(b_idx).basis.inverse() * skel_inv
+		var g := to_bind * Vector3.DOWN
+		if g.length_squared() < 0.000001:
+			continue
+		g = g.normalized()
+		for sm in (_zone_materials[z] as Array):
+			(sm as ShaderMaterial).set_shader_parameter("gravity_bind", g)
 
 
 func _update_zone_blood_uniform(zone: StringName, val: float) -> void:

@@ -27,6 +27,9 @@ uniform float flesh_scale = 1.0;
 uniform float fat_amount = 1.0;
 uniform bool soak_enabled = true;
 uniform bool streaks_enabled = true;
+// World down expressed in bind space for this zone's bone, unit length. Set
+// every frame so rivulets run toward the floor on a fallen or posed body.
+uniform vec3 gravity_bind = vec3(0.0, -1.0, 0.0);
 uniform vec3 blood_tint = vec3(1.0);
 // Set per zone once it has been wounded; until then the shell's inside stays
 // hidden so clothing gaps (collar, cuffs) never show interior flesh.
@@ -176,9 +179,10 @@ void fragment() {
 		// Living gravity blood rivulets crawling downward over time.
 		float soak_len = streaks_enabled ? r2.w * drip_grow : 0.0;
 		if (soak_len > 0.01 && abs(sz) < 1.55) {
-			float drop_y = r0.y - v_bind_pos.y;
+			vec3 rel = v_bind_pos - r0.xyz;
+			float drop_y = dot(rel, gravity_bind);
 			if (drop_y > -0.01 && drop_y < soak_len) {
-				float lateral = length(vec2(v_bind_pos.x - r0.x, v_bind_pos.z - r0.z));
+				float lateral = length(rel - gravity_bind * drop_y);
 				float frac = clamp(drop_y / max(soak_len, 0.01), 0.0, 1.0);
 				float stream_w = mix(0.046, 0.013, frac);
 				float wobble = (noise2d(vec2(drop_y * 26.0 + seed * 5.0, lateral * 34.0)) - 0.5) * 0.018;
