@@ -277,12 +277,13 @@ mouse or keyboard, and no test driver is shipped in the game.
   garment sent with the gib, and its inner-tissue material reads as solid meat rather than a
   red layer. `check parts` samples every eleventh lining vertex (a fixed 1-in-11 census:
   3,617 of 39,777 on the guard rig) against every garment surface; the stride is fixed,
-  not chosen to pass, and no sampled point is excused; the lining inset is 4 mm. On the
-  guard rig 155 of 3,617 sampled points
-  still reach the room: 57 of 1,671 on the head (crown), 61 of 473 on the arm (upper arm) and
-  37 of 1,473 on the body (shoulder). The gate has no cull, tolerance or seam exception, so
-  it reports 155 and the numbers are recorded in `RESEARCH.md` and
-  `tools/evidence/current_gates.log`. The
+  not chosen to pass, and no sampled point is excused; the lining inset is 4 mm, capped
+  per vertex at half the garment's own thickness behind it, and a one-sided panel (gear
+  facing the body) is lined on the side that has material. The probe's ray test is
+  exact for millimetre triangles. On the guard rig 0 of 3,617 sampled points (and 0 of
+  all 39,777) reach the room. `check parts` still exits 1 on its separate cover check:
+  the head dish is 0.0978 m against a 0.085 m limit since the collar stays with the
+  torso. The numbers are in `RESEARCH.md` and `tools/evidence/current_gates.log`. The
   first-person camera can end up inside the corpse once the head is gibbed; the player near
   plane stays at 0.04 m.
 - Thin slice gibs can come to rest on their edge, and their cut faces read as black from behind.

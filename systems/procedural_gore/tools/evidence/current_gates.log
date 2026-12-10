@@ -65,3 +65,12 @@ parser: gore_body_geometry.gd 0, gore_grenade.gd 0, gore_dummy.gd 0, gore_gun.gd
 
 # the windowed game was launched from source before this pass's head/blast change; a restart is needed to see it in-game
 LAUNCH earlier source run, log clean, no script errors
+
+# 2026-12-10 lining probe fix (host=linux Godot 4.7.2.stable, seed=20261202)
+$ ... -- check parts
+PARTS watertight boundary=23271 pairs=9884 unmatched=3502 surfaces=6
+PARTS lining_surface=1 outside=0 tested=1671
+PARTS lining_surface=3 outside=0 tested=473
+PARTS lining_surface=5 outside=0 tested=1473
+PARTS lining=3 body_lining=3 gib_lining=0 gibs=1 dish=0.0978 inside=true tested=3617 outside=0 ok=false
+# ok=false is cover_ok only: dish 0.0978 > 0.085

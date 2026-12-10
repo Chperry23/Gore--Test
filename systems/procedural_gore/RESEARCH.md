@@ -2474,10 +2474,9 @@ holds the best measured strict state (155/3617), not a cull.
 
 ### Open
 
-- `check parts` 155/3617: the six mechanisms above, including the fully built
-  two-stage solid. The rays escape through inter-panel collar/shoulder seams,
-  not through the source loops the lids cap; a construction that closes those
-  seam gaps (rather than the loops) is the next untried step.
+- `check parts` lining probe: closed (0/3617, see "Parts lining probe: real cause"
+  below). The gate still exits 1 on `cover_ok`: `dish=0.0978` against the 0.085 m
+  limit, a consequence of the head garment ownership pass, not of the lining.
 - The settled row stays omitted unless the pile is moved off the plinth.
 - **Head size:** the user asked the head gib's largest dimension to be
   0.23-0.26 m. The piece's own extents are `0.239 x 0.299 x 0.233 m`: the width
@@ -2487,3 +2486,47 @@ holds the best measured strict state (155/3617), not a cull.
   head (a model change); moving the cut 4 cm up would fail `lid_on_plane`
   because the lid plate is built at the new cut and the harness's plane is the
   Neck joint. This is a user decision.
+
+## Parts lining probe: real cause (2026-12-10)
+
+The 155/3617 misses were not collar/shoulder seam gaps. A numpy replica of the
+probe (float32, Godot's `ray_intersects_triangle` rules) reproduces 155 exactly
+(57/61/37), and none of the 155 rays passes through any of the garment's 16 open
+boundary loops. They split into three causes:
+
+| cause | misses | where |
+| --- | --- | --- |
+| probe: `Geometry3D.ray_intersects_triangle` treats a determinant under a fixed 1e-5 as parallel; 1,777 of 13,259 garment triangles are small enough to be skipped | 74 | face 45, fingers 22, gear 7 |
+| the fixed 4.19 mm inset is deeper than the garment is thick at that vertex, so the lining point comes out of the far side | 32 | gear 20, lips 11, finger 1 |
+| one-sided panel: nothing behind the vertex along -normal (gear facing the body, neck opening, shoe-sole rims) | 49 | gear 38, collar/chest 4, mouth 5, soles 2 |
+
+Surface 3 (called "arm" in the earlier rows) is the waist gear/backpack
+(y 0.72-1.21 m, behind the body), not an arm. This also explains the six reverted
+closures: each changed loops or seams, which no escaping ray used; the averaged-normal
+weld (item 4) raised the count because changing a vertex normal moves the inset point
+relative to the local thickness.
+
+Fix:
+
+- Probe: `_crosses_triangles` is a two-sided Moller-Trumbore whose parallel test is
+  relative to the triangle's own edges (`|det| <= 1e-7 |e1||e2|`). 155 -> 81, which
+  matches the double-precision replica (81).
+- Lining: `GoreBodyGeometry._measure_lining_offsets` measures the intact garment once
+  (`TriangleMesh` built at 1000/height scale so millimetre triangles clear the engine's
+  epsilon). Each vertex takes the first direction with garment behind it (-normal,
+  +normal, the touching faces' normals, then -normal tilted 10/20/30 deg in eight
+  headings), at no more than half that distance and no more than the inset, and only if
+  the placed corner still sees garment along that direction with a barycentric margin of
+  at least 0.1 % (an edge graze on an open rim misses at another precision). Vertices a
+  cut creates have no entry and take the old full inset.
+- Measured: 81 -> 0 on the 1-in-11 sample; 0 of all 39,777 lining vertices in the
+  replica. Without the tilted fallback 20 vertices (four shoe-toe rim positions) stayed
+  out; without the margin 2 gear points did.
+
+Gates (Linux, Godot 4.7.2, before -> after): `check parts` lining `outside 155 -> 0`,
+`inside=true`, watertight `unmatched 3510 -> 3502`; `ok=false` only on `cover_ok`
+(`dish=0.0978` > 0.085, unchanged). `check weapons` OK, `check standoff` 510->448,
+`check cap` OK (`cap_radius=0.0849`), `look settle` `first_quiet=201` (201 before on
+Linux; 197 is the Windows baseline), `look joints` 49.8/44.9/11.8/58.2, `look impulse`
+0.752/0.670/0.567: all identical before and after. Parser clean on both touched
+scripts; headless boot exit 0.

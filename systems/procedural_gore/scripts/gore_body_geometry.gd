@@ -15,6 +15,14 @@ var _cut_cap_builder := GoreCutCapBuilder.new()
 ## has baked the body onto one skin whose binds are the rest pose's inverse,
 ## so the pose delta is `bone_pose * bind` and the mesh is in metres.
 var _bind_pose_by_bone: Dictionary = {}
+## [vertex, normal] of the intact garment -> where its lining corner sits,
+## as an offset from the vertex in metres. The offset runs along the first
+## direction that has garment behind it (-normal, +normal for a one-sided
+## panel, the faces' own normals, then -normal tilted, for a rim vertex) and
+## is no deeper than the inset or half that distance, so the lining cannot
+## come out of the far side of a lip, a strap or a sole. A vertex with no entry (one a cut created, or one with
+## garment in no direction) takes the full inset along -normal.
+var _lining_offset: Dictionary = {}
 
 
 func _init(dummy: GoreDummy) -> void:
@@ -344,6 +352,8 @@ func extract(
 
 
 func flesh_lining(source: ArrayMesh, material: Material, inset_meters: float) -> ArrayMesh:
+	if source != null:
+		_measure_lining_offsets(source, maxf(inset_meters, 0.0) * source.get_aabb().size.y / 1.75)
 	var lined := append_lining(source, material, inset_meters)
 	if lined != null:
 		material.set_meta(&"gore_lining", true)
@@ -400,9 +410,110 @@ func append_lining(source: ArrayMesh, material: Material, inset_meters: float) -
 	return lined
 
 
+## Fills `_lining_offset` from the intact garment for an `inset` in metres.
+## It is measured once, on the whole body: after a cut the ray of a vertex
+## near the opening would leave through the hole and read the wrong side.
+func _measure_lining_offsets(source: ArrayMesh, inset: float) -> void:
+	_lining_offset.clear()
+	var height := source.get_aabb().size.y
+	if height <= 0.0001 or inset <= 0.0:
+		return
+	# Geometry3D's ray test treats a determinant under a fixed 1e-5 as
+	# parallel, so the millimetre triangles of the face and fingers are missed
+	# at metre scale; the faces are measured at a scale where every triangle
+	# clears it.
+	var scale := 1000.0 / height
+	var faces := PackedVector3Array()
+	# position -> the unit normals of the faces that touch it, for a rim
+	# vertex whose own normal finds no garment on either side.
+	var face_normals := {}
+	for surface_idx in source.get_surface_count():
+		var arrays := source.surface_get_arrays(surface_idx)
+		var vertex_value: Variant = arrays[Mesh.ARRAY_VERTEX]
+		if not vertex_value is PackedVector3Array:
+			continue
+		var vertices := vertex_value as PackedVector3Array
+		var indices := PackedInt32Array()
+		var index_value: Variant = arrays[Mesh.ARRAY_INDEX]
+		if index_value is PackedInt32Array:
+			indices = index_value
+		if indices.is_empty():
+			for i in vertices.size():
+				indices.append(i)
+		for t in range(0, indices.size() - 2, 3):
+			var corners: Array[Vector3] = [
+				vertices[indices[t]], vertices[indices[t + 1]], vertices[indices[t + 2]]
+			]
+			var normal: Vector3 = (corners[1] - corners[0]).cross(corners[2] - corners[0])
+			for corner in corners:
+				faces.append(corner * scale)
+				if normal.length_squared() > 0.0:
+					if not face_normals.has(corner):
+						face_normals[corner] = []
+					face_normals[corner].append(normal.normalized())
+	var tree := TriangleMesh.new()
+	if faces.is_empty() or not tree.create_from_faces(faces):
+		return
+	# Rays start 0.05 mm off their origin so they do not hit the triangles
+	# that share it.
+	var start := 0.00005 * scale
+	for surface_idx in source.get_surface_count():
+		var arrays := source.surface_get_arrays(surface_idx)
+		var vertex_value: Variant = arrays[Mesh.ARRAY_VERTEX]
+		var normal_value: Variant = arrays[Mesh.ARRAY_NORMAL]
+		if not vertex_value is PackedVector3Array or not normal_value is PackedVector3Array:
+			continue
+		var vertices := vertex_value as PackedVector3Array
+		var normals := normal_value as PackedVector3Array
+		if normals.size() != vertices.size():
+			continue
+		for i in vertices.size():
+			var key := [vertices[i], normals[i]]
+			if _lining_offset.has(key) or normals[i].length_squared() < 0.000001:
+				continue
+			var normal := normals[i].normalized()
+			var candidates: Array[Vector3] = [-normal, normal]
+			for face_normal in face_normals.get(vertices[i], []):
+				candidates.append(face_normal as Vector3)
+				candidates.append(-(face_normal as Vector3))
+			# Last, -normal tilted 10, 20 and 30 degrees in eight headings: a ray
+			# along a flat rim (the open sole of a shoe) can miss the garment by
+			# a few degrees.
+			var side := normal.cross(Vector3.UP if absf(normal.y) < 0.9 else Vector3.RIGHT).normalized()
+			for tilt_step in range(1, 4):
+				for heading_step in 8:
+					var axis := side.rotated(normal, TAU * heading_step / 8.0)
+					candidates.append((-normal).rotated(axis, deg_to_rad(10.0 * tilt_step)))
+			var origin := vertices[i] * scale
+			for direction in candidates:
+				var hit := tree.intersect_ray(origin + direction * start, direction)
+				if hit.is_empty():
+					continue
+				var depth := minf(
+					inset * scale, (hit["position"] as Vector3).distance_to(origin) * 0.5
+				)
+				# The corner must still see garment along its own normal once it
+				# is placed, or it stands outside the body. A ray that only grazes
+				# a triangle's edge (barycentric margin under 0.1 %) is not
+				# counted: on an open panel rim the next triangle is missing and
+				# the same ray misses at another precision.
+				var corner: Vector3 = origin + direction * depth
+				var through := tree.intersect_ray(corner + direction * start, direction)
+				if through.is_empty():
+					continue
+				var face := int(through["face_index"]) * 3
+				var weights := Geometry3D.get_triangle_barycentric_coords(
+					through["position"], faces[face], faces[face + 1], faces[face + 2]
+				)
+				if minf(weights.x, minf(weights.y, weights.z)) < 0.001:
+					continue
+				_lining_offset[key] = direction * depth / scale
+				break
+
+
 ## One inward copy of every triangle in `arrays`: each corner is pushed along
-## its own normal, the winding is reversed and the normals are flipped so the
-## copy faces the cavity.
+## its own normal, or by its measured `_lining_offset`, the winding is reversed
+## and the normals face the way the corner was pushed, into the cavity.
 func _inward_shell(
 	arrays: Array, inset: float, bones_per_vertex: int, uv_scale: float
 ) -> Array:
@@ -457,7 +568,12 @@ func _inward_shell(
 			if inward.length_squared() < 0.000001:
 				inward = Vector3.UP
 			inward = inward.normalized()
-			var point: Vector3 = vertices[corner] - inward * inset
+			var offset: Vector3 = _lining_offset.get(
+				[vertices[corner], normals[corner]], -inward * inset
+			)
+			if offset.length_squared() > 0.0:
+				inward = -offset.normalized()
+			var point: Vector3 = vertices[corner] + offset
 			out_vertices.append(point)
 			out_normals.append(-inward)
 			out_uvs.append(
