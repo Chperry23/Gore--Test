@@ -177,6 +177,11 @@ func _wounds() -> void:
 		_failures.append("a blade through mid-forearm left no near part on the arm")
 	elif float(mid["gap"]) > 0.06:
 		_failures.append("the forearm gib starts %.3f m from the cut" % float(mid["gap"]))
+	# 4c. A limb that just gave way hangs from the stump by its cut end, then drops.
+	var hang := await _hang_check()
+	print("VWOUND hang tethered=%s gap_after_0.7s=%.3f released_after_6s=%s" % [hang["tethered"], hang["gap"], hang["released"]])
+	if not bool(hang["tethered"]) or float(hang["gap"]) > 0.12 or not bool(hang["released"]):
+		_failures.append("hanging forearm: %s" % str(hang))
 	# 5. More than 24 holes stay on the body, and each zone mask holds its own.
 	_dummy.call("reset_character")
 	await physics_frame
@@ -233,6 +238,39 @@ func _mid_cut(root_bone: String, tip_bone: String, zone: StringName) -> Dictiona
 		for i in range(0, faces.size(), 3):
 			gap = minf(gap, (mi.global_transform * faces[i]).distance_to(cut))
 	return {"near": near, "gap": gap}
+
+
+## Severs mid-forearm with the hang forced on; reports the gap between the
+## stump point and the limb's own cut point after 0.7 s, and whether it let go.
+func _hang_check() -> Dictionary:
+	_dummy.call("reset_character")
+	await physics_frame
+	var sk := _dummy.get("skeleton") as Skeleton3D
+	var a := sk.global_transform * sk.get_bone_global_pose(VisceralMeshPartitioner.find_bone_clean(sk, "LeftForeArm")).origin
+	var b := sk.global_transform * sk.get_bone_global_pose(VisceralMeshPartitioner.find_bone_clean(sk, "LeftHand")).origin
+	var forward := _dummy.global_transform.basis.z.normalized()
+	var cut := a.lerp(b, 0.5)
+	_dummy.set("_hang_next_sever", true)
+	_dummy.call("_sever_zone", &"left_forearm", -forward, 4.0, true, cut)
+	_dummy.set("_hang_next_sever", false)
+	var gib: VisceralGib = null
+	for g in root.find_children("*", "RigidBody3D", true, false):
+		if g is VisceralGib and (g as VisceralGib).hang_seconds > 0.0:
+			gib = g
+	if gib == null:
+		return {"tethered": false, "gap": INF, "released": false}
+	var anchor := (gib.break_joint as Node3D)
+	var on_gib := gib.global_transform.affine_inverse() * cut
+	for i in 42:
+		await physics_frame
+	var gap := INF
+	if is_instance_valid(anchor):
+		var held := _dummy.find_children("HangAnchor", "", true, false)
+		if not held.is_empty():
+			gap = ((held[0] as Node3D).global_position - gib.global_transform * on_gib).length()
+	for i in 320:
+		await physics_frame
+	return {"tethered": true, "gap": gap, "released": gib.break_joint == null}
 
 
 ## Strokes of `kind` into the left forearm until it comes off, at most 12.
@@ -379,6 +417,20 @@ func _stills(dir: String) -> void:
 	cam.global_position = chest_mid + forward * 2.2 + Vector3(0.0, 0.1, 0.0)
 	cam.look_at(chest_mid, Vector3.UP)
 	await _save(dir, "12_mid_cuts_wide")
+	# A forearm that just gave way, hanging from the stump by its cut end.
+	_dummy.call("reset_character")
+	await physics_frame
+	var ra := sk.global_transform * sk.get_bone_global_pose(VisceralMeshPartitioner.find_bone_clean(sk, "RightForeArm")).origin
+	var rh := sk.global_transform * sk.get_bone_global_pose(VisceralMeshPartitioner.find_bone_clean(sk, "RightHand")).origin
+	_dummy.set("_hang_next_sever", true)
+	_dummy.call("_sever_zone", &"right_forearm", -forward, 4.0, true, ra.lerp(rh, 0.4))
+	_dummy.set("_hang_next_sever", false)
+	for i in 50:
+		await physics_frame
+	cam.global_position = ra + forward * 0.9 + Vector3(-0.2, 0.0, 0.0)
+	cam.look_at(ra + Vector3(0.0, -0.15, 0.0), Vector3.UP)
+	cam.make_current()
+	await _save(dir, "13_hanging_forearm")
 	print("VWOUND stills dir=%s" % ProjectSettings.globalize_path(dir))
 
 

@@ -96,3 +96,4 @@ $ visceral_wound_check -- wounds -> VWOUND OK (sledge blunt_wounds=2, stages blu
 boot exit 0
 
 # 2026-12-10 phase 4 mid-limb cuts: all gates unchanged (weapons OK, standoff 510->474, settle 146 20/20, joints/impulse same, cap OK, parts OK 715/0), VWOUND OK midcut gap 0.014, boot 0
+# 2026-12-10 phase 5 hanging limbs: gates unchanged, VWOUND OK (hang gap 0.001, released), boot 0

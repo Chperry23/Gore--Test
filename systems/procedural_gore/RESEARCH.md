@@ -2672,3 +2672,14 @@ joints 62.1/45.8/29.8/56.1, impulse 0.780/0.675/0.567, cap OK, parts OK).
   `Quaternion(UP, dir)` + `Basis.scaled` were stretched along world axes; now
   `scaled_local` (the stub points out of the cut instead of straight up).
 - `visceral_wound_check -- wounds`: `VWOUND midcut near_part=true gib_from_cut=0.014`.
+
+## 2026-12-10 phase 5: limbs hang by tissue first
+
+- A limb sever from a hit that only just crossed the threshold (< 1.4x) hangs 70% of
+  the time: the gib is pinned at its cut end (`PinJoint3D`) to a shapeless
+  `AnimatableBody3D` on a `BoneAttachment3D` of the parent bone at the cut, so it
+  swings with the body. It collides with nothing while hanging (a first spring
+  tether version rested on the standing body's capsule and hung 20 cm off the
+  stump). The pin tears after 1.6-4.2 s or when the limb is shot.
+- `VWOUND hang tethered=true gap_after_0.7s=0.001 released_after_6s=true`.
+- Spray streak length capped at 11x radius (was 22x, read as needles in stills).

@@ -87,6 +87,9 @@ var blood_stamps_left: int = 4
 var tether_node: Node3D = null
 var tether_local := Vector3.ZERO
 var tether_time: float = 0.0
+## A limb hanging by tissue: `break_joint` pins it to the stump until this many
+## seconds pass or the limb is shot, then the last tissue tears.
+var hang_seconds: float = 0.0
 
 var _stamp_cooldown: float = 0.0
 var _popped: bool = false
@@ -127,6 +130,10 @@ func _physics_process(delta: float) -> void:
 			collision_mask = WORLD_LAYER | GIB_LAYER | RAGDOLL_LAYER | HITBOX_LAYER
 	if tether_node != null:
 		_tick_tether(delta)
+	if hang_seconds > 0.0:
+		hang_seconds -= delta
+		if hang_seconds <= 0.0:
+			_tear_hang()
 	if global_position.y < -4.0:
 		queue_free()
 		return
@@ -148,6 +155,27 @@ func _tick_tether(delta: float) -> void:
 	var omega := 20.0
 	var force := d * (omega * omega) - linear_velocity * (2.0 * omega * 0.75)
 	apply_central_force(force * mass)
+
+
+## Collide with nothing while it hangs on the body (it would otherwise rest on
+## the standing body's own capsule); normal collisions return after `seconds`
+## or when the hang tears.
+func hold_without_collision(seconds: float) -> void:
+	_grace = maxf(_grace, seconds)
+	collision_mask = 0
+
+
+func _tear_hang() -> void:
+	hang_seconds = 0.0
+	if collision_mask == 0:
+		collision_mask = WORLD_LAYER
+		_grace = minf(_grace, 0.15)
+	sleeping = false
+	if break_joint != null and is_instance_valid(break_joint):
+		break_joint.queue_free()
+		break_joint = null
+		if blood_system != null and is_instance_valid(blood_system):
+			blood_system.spawn_directional_spray(global_position, Vector3.DOWN, 18, 0.7, 2.2, 0.6, 0.9)
 
 
 func _release_tether() -> void:
@@ -173,6 +201,8 @@ func receive_visceral_hit(
 
 	if tether_node != null:
 		_release_tether()
+	if hang_seconds > 0.0:
+		_tear_hang()
 
 	# Break elbow/knee hinge OR tear a dangling intestine chain free from the body!
 	if break_joint != null and is_instance_valid(break_joint):

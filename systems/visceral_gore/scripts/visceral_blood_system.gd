@@ -733,7 +733,7 @@ func _tick_spray(delta: float) -> void:
 		a = a.normalized()
 		var b := dirn.cross(a)
 		var r := _spray_size[i] * (1.0 - 0.5 * age / life)
-		var length := r * clampf(2.0 + spd * 3.2, 2.0, 22.0)
+		var length := r * clampf(2.0 + spd * 1.8, 2.0, 11.0)
 		var x := a * r
 		var y := b * r
 		var z := dirn * length

@@ -490,7 +490,10 @@ func _apply_hit_impl(
 			if is_leg and was_standing:
 				_dead = true
 				_enter_ragdoll(bone_short, dir * clampf(impulse * 0.45, 2.0, 6.5), hit_pos)
+			# A limb that only just gave way hangs by skin and tendon for a moment.
+			_hang_next_sever = new_z_dmg < thresh * 1.4 and _rng.randf() < HANG_CHANCE
 			_sever_zone(zone, dir, impulse, true, hit_pos if _hit_kind != &"blunt" else Vector3.INF)
+			_hang_next_sever = false
 			if is_leg and was_standing and ragdoll.is_active():
 				ragdoll.add_collapse_variety(&"leg", leg_side, dir)
 			if _health <= 0.0:
@@ -909,6 +912,9 @@ func _sever_zone(zone: StringName, shot_dir: Vector3, impulse: float, with_bone_
 				_brain_mat
 			)
 
+	if _hang_next_sever and primary_gib != null and zone != &"head":
+		_hang_gib_from_stump(primary_gib, zone, mid_cut, poses, base_vel)
+
 	# Also detach attached distal child zone (forearm/shin) and HINGE it to the upper limb!
 	for cz in child_zones:
 		_zone_severed[cz] = true
@@ -978,6 +984,13 @@ func _sever_zone(zone: StringName, shot_dir: Vector3, impulse: float, with_bone_
 
 	var label := String(zone).replace("_", " ").to_upper()
 	gore_event.emit(label + " SEVERED", "Detached cleanly into independent world physics")
+
+
+## Share of limb severs that leave the part hanging by tissue first.
+const HANG_CHANCE := 0.7
+## Seconds a hanging limb holds before the last tissue tears, unless shot or yanked.
+const HANG_SECONDS := Vector2(1.6, 4.2)
+var _hang_next_sever := false
 
 
 ## The bone at the far end of each limb segment, for placing a cut along it.
@@ -1050,6 +1063,53 @@ func _split_baked_at_hit(
 		"radius": float(res["cap_radius"]),
 		"parent_bone": int(cut_info["parent_bone"]),
 	}
+
+
+## Pins a just-severed limb to the stump by its cut end: it dangles and swings
+## with the body until the hang times out or the limb is shot.
+func _hang_gib_from_stump(gib: VisceralGib, zone: StringName, mid_cut: Dictionary, poses: Array[Transform3D], base_vel: Vector3) -> void:
+	var cut_point := gib.global_position
+	var p_idx := -1
+	if not mid_cut.is_empty():
+		cut_point = mid_cut["point"]
+		p_idx = int(mid_cut["parent_bone"])
+	else:
+		var cut_info: Dictionary = _partition.get("zone_cut_planes", {}).get(zone, {})
+		if cut_info.is_empty():
+			return
+		p_idx = int(cut_info["parent_bone"])
+		var p_rest := skeleton.get_bone_global_rest(p_idx)
+		cut_point = skeleton.global_transform * (poses[p_idx] * (p_rest.affine_inverse() * (cut_info["origin"] as Vector3)))
+	var ba := BoneAttachment3D.new()
+	ba.name = "VisceralHang_" + String(zone)
+	ba.bone_name = skeleton.get_bone_name(p_idx)
+	skeleton.add_child(ba)
+	ba.transform = skeleton.get_bone_global_pose(p_idx)
+	_stump_nodes.append(ba)
+	# A shapeless kinematic body that rides the stump; the limb is pinned to it.
+	var anchor := AnimatableBody3D.new()
+	anchor.name = "HangAnchor"
+	anchor.collision_layer = 0
+	anchor.collision_mask = 0
+	anchor.sync_to_physics = false
+	ba.add_child(anchor)
+	anchor.transform = (skeleton.global_transform * poses[p_idx]).affine_inverse() * Transform3D(Basis.IDENTITY, cut_point)
+	var pin := PinJoint3D.new()
+	pin.name = "HangPin_" + String(zone)
+	pin.top_level = true
+	_debris_parent().add_child(pin)
+	pin.global_position = cut_point
+	pin.node_a = anchor.get_path()
+	pin.node_b = gib.get_path()
+	pin.exclude_nodes_from_collision = true
+	_stump_nodes.append(pin)
+	gib.break_joint = pin
+	gib.hang_seconds = _rng.randf_range(HANG_SECONDS.x, HANG_SECONDS.y)
+	gib.hold_without_collision(gib.hang_seconds + 0.2)
+	# It sags off the stump instead of flying.
+	gib.linear_velocity = base_vel * 0.5 + Vector3.DOWN * 0.3
+	gib.angular_velocity = gib.angular_velocity * 0.25
+	gore_event.emit(String(zone).replace("_", " ").to_upper() + " HANGING", "Held by skin and tendon")
 
 
 ## Hangs the near half of a mid-limb cut on the parent bone, so the stump ends
