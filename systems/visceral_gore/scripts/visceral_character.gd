@@ -40,6 +40,10 @@ const GROUP_VISCERAL_TARGET := &"visceral_target"
 ## never ragdolls, and never gets bisected or obliterated.
 @export var no_collapse: bool = false
 @export var model_scene: PackedScene
+## Mounts the textured anatomy model (ribcage, gut, skull, brain, limb muscle and
+## bone) inside the body in place of the procedural ribcage, spine, cranium and
+## long bones. Off falls back to the procedural insides only.
+@export var use_anatomy_model: bool = true
 
 var blood_system: VisceralBloodSystem
 var world_debris: Node3D
@@ -1516,6 +1520,7 @@ func _setup_model() -> void:
 	# Layer 2 (inner flesh shell under the skin) & Layer 3 (3D skeleton & organs).
 	_build_inner_lining(shared_skin)
 	_build_internal_anatomy()
+	_build_model_anatomy()
 	# Sync anatomy & muscle cores right when Skeleton3D finishes updating poses (zero lag!).
 	if not skeleton.skeleton_updated.is_connected(_sync_anatomy_and_muscles):
 		skeleton.skeleton_updated.connect(_sync_anatomy_and_muscles)
@@ -1677,6 +1682,51 @@ func _build_internal_anatomy() -> void:
 		}
 
 
+## Mounts the fitted anatomy model parts: limb muscle joins the zone muscles
+## (shown on the zone's first wound), bone and organ parts join the anatomy
+## (shown on deep wounds). Every procedural anatomy part is then kept hidden;
+## the procedural organs still serve as the organs that get knocked out.
+func _build_model_anatomy() -> void:
+	if not use_anatomy_model:
+		return
+	var parts := VisceralAnatomyModel.fit(skeleton, _partition.get("zone_samples", {}))
+	if parts.is_empty():
+		return
+	for key in _anatomy_nodes:
+		(_anatomy_nodes[key] as Dictionary)["model_hidden"] = true
+	for part in parts:
+		var mi := MeshInstance3D.new()
+		mi.name = String(part["name"])
+		mi.mesh = part["mesh"]
+		if part["material"] != null:
+			mi.material_override = part["material"]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.extra_cull_margin = 4.0
+		mi.visible = false
+		add_child(mi)
+		if String(part["kind"]) == "muscle":
+			_muscle_nodes.append({
+				"mesh": mi,
+				"bone_idx": int(part["bone_idx"]),
+				"zone": part["zone"],
+				"offset": Vector3.ZERO,
+				"local_xf": part["local_xf"],
+				"revealed": false,
+			})
+		else:
+			_anatomy_nodes[String(part["name"])] = {
+				"mesh": mi,
+				"bone_idx": int(part["bone_idx"]),
+				"zone": part["zone"],
+				"offset": Vector3.ZERO,
+				"scale": Vector3.ONE,
+				"segment": false,
+				"local_xf": part["local_xf"],
+				"revealed": false,
+				"eviscerated": false,
+			}
+
+
 func _sync_anatomy_and_muscles() -> void:
 	if skeleton == null or _obliterated:
 		return
@@ -1687,6 +1737,9 @@ func _sync_anatomy_and_muscles() -> void:
 			continue
 		var pose := skeleton.get_bone_global_pose(int(entry["bone_idx"]))
 		var w := skel_x * pose
+		if entry.has("local_xf"):
+			mi.global_transform = w * (entry["local_xf"] as Transform3D)
+			continue
 		var b := w.basis.orthonormalized()
 		mi.global_transform = Transform3D(b, w.origin + b * (entry["offset"] as Vector3))
 
@@ -1698,9 +1751,14 @@ func _sync_anatomy_and_muscles() -> void:
 		if not bool(entry["revealed"]) or bool(entry["eviscerated"]) or _zone_severed.get(entry["zone"], false):
 			mi.visible = false
 			continue
-		mi.visible = true
+		# A procedural part the anatomy model replaces still tracks its bone, so
+		# an organ knocked out of the body leaves from the right place.
+		mi.visible = not bool(entry.get("model_hidden", false))
 		var pose := skeleton.get_bone_global_pose(int(entry["bone_idx"]))
 		var w := skel_x * pose
+		if entry.has("local_xf"):
+			mi.global_transform = w * (entry["local_xf"] as Transform3D)
+			continue
 		if bool(entry["segment"]):
 			var cw := skel_x * skeleton.get_bone_global_pose(int(entry["child_idx"]))
 			var seg := cw.origin - w.origin
