@@ -31,7 +31,8 @@ var _impact_parent: Node3D
 var _impact_strength := 1.0
 var _tracer_width := 0.006
 var _tracer: MeshInstance3D
-var _tracer_material: StandardMaterial3D
+static var _shared_tracer_mesh: BoxMesh
+static var _shared_tracer_material: StandardMaterial3D
 ## Long enough for a 60 Hz frame to draw it and for the eye to catch: a 55 ms
 ## fade is three frames, and a 7 m hit at 170 m/s arrives in 0.041 s.
 var _tracer_life := 0.12
@@ -85,9 +86,11 @@ func _physics_process(delta: float) -> void:
 	for i in segments:
 		var from := global_position
 		var to := from + segment
-		# The gun mask stays 1|2|16. The chain bit is not layer 4, so a round
-		# still flies through meat chips and stops on an elbow or a knee.
-		var query := PhysicsRayQueryParameters3D.create(from, to, hit_mask | GoreGib.CHAIN_LAYER)
+		# Include detached layer-4 gibs and elbow/knee chain halves so rounds
+		# visibly splatter, break, and kick severed limbs and chunks on the floor.
+		var query := PhysicsRayQueryParameters3D.create(
+			from, to, hit_mask | GoreGib.CHAIN_LAYER | 4
+		)
 		query.collide_with_areas = false
 		query.collide_with_bodies = true
 		var result := get_world_3d().direct_space_state.intersect_ray(query)
@@ -113,17 +116,26 @@ func _update_tracer(from: Vector3, to: Vector3) -> void:
 	if _tracer == null:
 		return
 	var displacement := to - from
-	var length := displacement.length()
-	if length <= 0.0001:
+	var full_length := displacement.length()
+	if full_length <= 0.0001:
 		return
-	var direction := displacement / length
+	var direction := displacement / full_length
+	# Leave the barrel the player is holding. A few centimetres of clearance
+	# keeps the streak off the camera near-plane without starting it in mid-air.
+	var start_dist := 0.06
+	if full_length <= start_dist + 0.04:
+		_tracer.visible = false
+		return
+	var start := from + direction * start_dist
+	var length := full_length - start_dist
 	# A box aligned with -Z by looking_at. Scaling a cylinder on local Y made the
 	# length land on the view axis after basis decomposition, so a 2.8 m streak
 	# rendered as a dot at the target. The box gives the length one unambiguous
 	# axis and the two other axes are the visible thickness.
-	var basis := Basis.looking_at(direction, Vector3.UP)
-	basis = basis.scaled(Vector3(_tracer_width * 2.0, _tracer_width * 2.0, length))
-	_tracer.global_transform = Transform3D(basis, (from + to) * 0.5)
+	var up_ref := Vector3.UP if absf(direction.dot(Vector3.UP)) < 0.98 else Vector3.RIGHT
+	var basis := Basis.looking_at(direction, up_ref)
+	basis = basis.scaled(Vector3(_tracer_width, _tracer_width, length))
+	_tracer.global_transform = Transform3D(basis, (start + to) * 0.5)
 	_tracer.visible = true
 	# Any frame with movement keeps the streak alive. Without this reset the
 	# 55 ms fade hides the tracer after the first few metres of a long flight.
@@ -131,7 +143,7 @@ func _update_tracer(from: Vector3, to: Vector3) -> void:
 
 
 func _age_tracer(delta: float) -> void:
-	if _tracer == null or _tracer_material == null:
+	if _tracer == null:
 		return
 	_tracer_age += delta
 	if _tracer_age < _tracer_life:
@@ -140,20 +152,19 @@ func _age_tracer(delta: float) -> void:
 
 
 func _build_tracer() -> void:
-	var box := BoxMesh.new()
-	box.size = Vector3.ONE
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = Color(1.0, 0.78, 0.38, 0.55)
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	# A tracer is a bright streak the eye catches through the body; it is not a
-	# solid pipe the depth buffer clips against the target.
-	material.no_depth_test = true
-	_tracer_material = material
+	if _shared_tracer_mesh == null:
+		_shared_tracer_mesh = BoxMesh.new()
+		_shared_tracer_mesh.size = Vector3.ONE
+	if _shared_tracer_material == null:
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color = Color(1.0, 0.82, 0.45, 0.42)
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_shared_tracer_material = material
 	var tracer := MeshInstance3D.new()
 	tracer.name = "Tracer"
-	tracer.mesh = box
-	tracer.material_override = material
+	tracer.mesh = _shared_tracer_mesh
+	tracer.material_override = _shared_tracer_material
 	tracer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	tracer.visible = false
 	add_child(tracer)
@@ -174,6 +185,10 @@ func _resolve(result: Dictionary) -> void:
 	var bone := &""
 	var dummy: GoreDummy = null
 
+	if collider is Object and collider.has_method("receive_visceral_hit"):
+		collider.call("receive_visceral_hit", hit_position, hit_normal, _direction, damage, impulse)
+		return
+
 	if collider is GoreHitbox:
 		var hitbox := collider as GoreHitbox
 		dummy = hitbox.gore_owner
@@ -182,8 +197,22 @@ func _resolve(result: Dictionary) -> void:
 		world_surface = false
 	elif collider is GoreGib:
 		var gib := collider as GoreGib
-		if gib.chain_body:
+		if gib.chain_body and gib.chain_hinge != null and is_instance_valid(gib.chain_hinge):
 			gib.break_hinge(hit_position, hit_normal, _direction, damage)
+		elif gib.gore_owner != null and is_instance_valid(gib.gore_owner):
+			var kind := String(gib.get_meta("debris_kind", "chunk"))
+			if kind == "limb":
+				gib.gore_owner.break_gib(gib, hit_position, hit_normal, _direction, damage)
+			else:
+				if gib.gore_owner.blood != null:
+					gib.gore_owner.blood.spawn_directional_puff(
+						hit_position, hit_normal, _direction, maxf(damage, 10.0)
+					)
+				gib.sleeping = false
+				gib.apply_impulse(
+					_direction * clampf(impulse * 0.22, 0.35, 2.0),
+					hit_position - gib.global_position
+				)
 		return
 	elif collider is GoreBone:
 		var physical_bone := collider as GoreBone

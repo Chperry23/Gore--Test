@@ -49,8 +49,9 @@ func equip_weapon(index: int) -> bool:
 		return false
 	if aim_camera != null and _camera_ready:
 		# A previous gun may have been freed while its recoil shake was still
-		# writing the camera offset; restore the eye before the new gun reads it.
-		aim_camera.position = _camera_rest
+		# offsetting the view; recentre it before the new gun reads the camera.
+		aim_camera.h_offset = 0.0
+		aim_camera.v_offset = 0.0
 	_shake_left = 0.0
 	_shake_strength = 0.0
 	if _active != null and is_instance_valid(_active):
@@ -124,9 +125,9 @@ func active_gun() -> GoreGun:
 	return _active
 
 
-## A small positional eye shake on firing. It writes the camera's local position
-## only (never its rotation), so it cannot fight the player's mouse look, and it
-## decays back to the stored base position.
+## A small eye shake on firing. It uses the camera's view offsets rather than its
+## transform, so it never fights mouse look or the camera rig and never moves
+## the point rounds are fired from.
 func add_camera_shake(strength: float) -> void:
 	if not _camera_ready or aim_camera == null:
 		return
@@ -143,10 +144,10 @@ func _tick_camera_shake(delta: float) -> void:
 	if _shake_left <= 0.0:
 		_shake_left = 0.0
 		_shake_strength = 0.0
-		aim_camera.position = _camera_rest
+		aim_camera.h_offset = 0.0
+		aim_camera.v_offset = 0.0
 		return
 	var falloff := clampf(_shake_left / 0.14, 0.0, 1.0)
 	var amount := _shake_strength * falloff * falloff
-	aim_camera.position = _camera_rest + Vector3(
-		randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-0.35, 0.35)
-	) * amount
+	aim_camera.h_offset = randf_range(-1.0, 1.0) * amount
+	aim_camera.v_offset = randf_range(-1.0, 1.0) * amount

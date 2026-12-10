@@ -1880,15 +1880,28 @@ func _crosses_triangles(
 		var c := indices[i + 2]
 		if a >= vertices.size() or b >= vertices.size() or c >= vertices.size():
 			continue
-		# Both windings: the lining ray reaches the garment from its inside, so a
-		# one-sided triangle test would miss every back face.
-		if Geometry3D.ray_intersects_triangle(
-			from, direction, vertices[a], vertices[b], vertices[c]
-		) != null:
-			return true
-		if Geometry3D.ray_intersects_triangle(
-			from, direction, vertices[a], vertices[c], vertices[b]
-		) != null:
+		# Two-sided: the lining ray reaches the garment from its inside, so a
+		# one-sided test would miss every back face. Geometry3D's
+		# ray_intersects_triangle treats a determinant under a fixed 1e-5 as
+		# parallel, which skips the millimetre triangles of the face and fingers
+		# at metre scale; this parallel test is relative to the triangle's own
+		# edges, so no triangle is skipped for being small.
+		var e1 := vertices[b] - vertices[a]
+		var e2 := vertices[c] - vertices[a]
+		var h := direction.cross(e2)
+		var det := e1.dot(h)
+		if absf(det) <= 1e-7 * e1.length() * e2.length():
+			continue
+		var inverse := 1.0 / det
+		var s := from - vertices[a]
+		var u := s.dot(h) * inverse
+		if u < 0.0 or u > 1.0:
+			continue
+		var q := s.cross(e1)
+		var v := direction.dot(q) * inverse
+		if v < 0.0 or u + v > 1.0:
+			continue
+		if e2.dot(q) * inverse > 0.0:
 			return true
 	return false
 

@@ -82,6 +82,48 @@ var _blood_particle_color_ramp: Gradient
 var _blood_mist_mesh: SphereMesh
 var _blood_mist_material: StandardMaterial3D
 var _blood_mist_color_ramp: Gradient
+var _shared_decal_material: ShaderMaterial
+var _shared_decal_quad: QuadMesh
+var _decal_pool: Array[GoreDecal] = []
+var _emitter_pool: Array[CPUParticles3D] = []
+var _active_emitters: Array[Dictionary] = []
+
+const MAX_POOLED_DECALS := 96
+const MAX_POOLED_EMITTERS := 28
+
+var debug_log: bool = false
+var _drip_log_counter: int = 0
+
+
+func _blood_log(msg: String) -> void:
+	if not debug_log or DisplayServer.get_name() == "headless":
+		return
+	print("[GORE BLOOD] " + msg)
+
+
+func shared_decal_material() -> ShaderMaterial:
+	return _shared_decal_material
+
+
+func shared_particle_materials() -> Array[Material]:
+	var mats: Array[Material] = []
+	if _blood_particle_material != null:
+		mats.append(_blood_particle_material)
+	if _blood_mist_material != null:
+		mats.append(_blood_mist_material)
+	return mats
+
+
+func _exit_tree() -> void:
+	for decal in _decal_pool:
+		if is_instance_valid(decal):
+			decal.free()
+	_decal_pool.clear()
+	for emitter in _emitter_pool:
+		if is_instance_valid(emitter):
+			emitter.free()
+	_emitter_pool.clear()
+	_active_emitters.clear()
 
 
 ## Explicit test seed. Gameplay never calls this; _ready randomizes instead.
@@ -167,6 +209,25 @@ func _build_shared_resources() -> void:
 	_blood_mist_mesh.height = 0.04 * blood_particle_scale * blood_mist_scale
 	_blood_mist_mesh.radial_segments = 5
 	_blood_mist_mesh.rings = 3
+
+	_shared_decal_material = ShaderMaterial.new()
+	_shared_decal_material.shader = GorePaths.SHADER_BLOOD_SPLATTER
+	_shared_decal_material.render_priority = 1
+	_shared_decal_material.set_shader_parameter(
+		"color_fresh",
+		Color(
+			minf(blood_color.r * 1.70, 1.0),
+			minf(blood_color.g * 1.45, 1.0),
+			minf(blood_color.b * 1.45, 1.0),
+			1.0
+		)
+	)
+	_shared_decal_material.set_shader_parameter(
+		"color_dry", Color(blood_color.r * 0.62, blood_color.g * 0.72, blood_color.b * 0.78, 1.0)
+	)
+	_shared_decal_quad = QuadMesh.new()
+	_shared_decal_quad.size = Vector2.ONE
+	_shared_decal_quad.material = _shared_decal_material
 
 
 ## Normal body hit: a droplet burst scaled by damage.
@@ -399,25 +460,180 @@ func spawn_gib_burst(position: Vector3, direction: Vector3) -> void:
 	spawn_impact(position, Vector3.UP, direction, 45.0, true, false)
 
 
-## Four pulses over the 0.81 s window. Each one samples the stump at fire
-## time, so the spray stays on the body instead of the world point of the cut.
+## High-velocity ballistic hit spray + through-and-through exit streak along
+## the shot direction. Uses one pooled emitter per unclustered impact (keeping
+## rapid-fire and shotgun pellet bursts clean) and projects Mode 0 floor exit
+## streaks or Mode 2 vertical gravity wall runs behind the struck limb/torso.
+func spawn_exit_spray(
+	position: Vector3, normal: Vector3, direction: Vector3, damage: float, stage: int = 1
+) -> void:
+	if not is_inside_tree():
+		return
+	var clustered := _clustered_impact(position, normal)
+	if not clustered:
+		_remember_impact(position, normal)
+	var dir := direction.normalized()
+	if dir.length_squared() < 0.0001:
+		dir = _spray_direction(normal, Vector3.FORWARD)
+
+	if blood_particles_per_hit > 0 and not clustered:
+		var strength := clampf(damage / 35.0, 0.75, 2.0) * (1.0 + float(stage - 1) * 0.22)
+		var spray_dir := (dir * 0.75 + _spray_direction(normal, dir) * 0.25).normalized()
+		_emit_particles(
+			"BloodExitSpray",
+			position,
+			normal,
+			{
+				"amount": maxi(8, int((9.0 + float(stage) * 3.0) * strength)),
+				"lifetime": 0.40,
+				"randomness": 0.45,
+				"spread": 24.0 if stage <= 1 else 30.0,
+				"velocity_min": 2.0,
+				"velocity_max": 5.2,
+				"gravity": Vector3(0.0, -9.8, 0.0),
+				"damping_min": 0.18,
+				"damping_max": 0.72,
+				"scale_min": 0.34,
+				"scale_max": 0.76,
+				"offset": 0.02,
+				"spray_direction": spray_dir,
+				"align_y": true,
+			},
+			_blood_particle_mesh,
+			_blood_particle_material,
+			_blood_particle_color_ramp
+		)
+
+	# Exit spatter projection onto walls or floor behind the struck limb/torso.
+	if clustered:
+		return
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return
+	var rays := 1 if stage <= 1 else mini(3, stage)
+	var helper := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT
+	var side := dir.cross(helper).normalized()
+	var up := side.cross(dir).normalized()
+	var decals_placed := 0
+	var wall_hits := 0
+	for i in rays:
+		var spread_a := _rng.randf_range(0.0, TAU)
+		var spread_r := _rng.randf_range(0.04, 0.22)
+		var ray_dir := (
+			dir + (side * cos(spread_a) + up * sin(spread_a)) * spread_r + Vector3.DOWN * 0.06
+		).normalized()
+		var start := position + ray_dir * 0.16
+		var hit := space.intersect_ray(
+			PhysicsRayQueryParameters3D.create(start, start + ray_dir * 5.2, WORLD_LAYER)
+		)
+		if hit.is_empty():
+			continue
+		var hit_norm: Vector3 = hit["normal"]
+		var is_wall := absf(hit_norm.y) < 0.6
+		var splat_size := _rng.randf_range(0.28, 0.56) if is_wall else _rng.randf_range(0.18, 0.42)
+		_spawn_decal(
+			hit["position"],
+			hit_norm,
+			splat_size,
+			ray_dir,
+			false,
+			not is_wall,
+			2.0 if is_wall else 0.0
+		)
+		decals_placed += 1
+		if is_wall:
+			wall_hits += 1
+	_blood_log(
+		"exit_spray stage=%d dmg=%.1f rays=%d placed=%d (wall_drip=%d floor_streak=%d) active_decals=%d"
+		% [stage, damage, rays, decals_placed, wall_hits, decals_placed - wall_hits, _active_decals.size()]
+	)
+
+
+## Active oozing wound drip below a live moving open wound. Emits tiny falling
+## droplets and stamps an organic Mode 3 micro-drop cluster on the floor below.
+func spawn_wound_drip(world_origin: Vector3, stage: int = 1) -> void:
+	if not is_inside_tree():
+		return
+	if blood_particles_per_hit > 0:
+		_emit_particles(
+			"WoundDrip",
+			world_origin,
+			Vector3.DOWN,
+			{
+				"amount": 2 if stage <= 1 else 3,
+				"lifetime": 0.48,
+				"randomness": 0.35,
+				"spread": 12.0,
+				"velocity_min": 0.15,
+				"velocity_max": 0.55,
+				"gravity": Vector3(0.0, -9.8, 0.0),
+				"damping_min": 0.05,
+				"damping_max": 0.2,
+				"scale_min": 0.30,
+				"scale_max": 0.55,
+				"offset": 0.01,
+				"spray_direction": Vector3.DOWN,
+				"align_y": true,
+			},
+			_blood_particle_mesh,
+			_blood_particle_material,
+			_blood_particle_color_ramp
+		)
+	var hit := _ray_down(world_origin, 2.8)
+	if hit.is_empty():
+		return
+	var normal: Vector3 = hit["normal"]
+	if normal.dot(Vector3.UP) < 0.6:
+		return
+	var drip_size := _rng.randf_range(0.10, 0.18) * (1.0 + float(stage - 1) * 0.22)
+	_spawn_decal(hit["position"], normal, drip_size, Vector3.ZERO, false, true, 3.0)
+	_drip_log_counter += 1
+	if _drip_log_counter % 10 == 1:
+		_blood_log("wound_drip #%d stage=%d size=%.2f active_decals=%d" % [_drip_log_counter, stage, drip_size, _active_decals.size()])
+
+
+## Five rhythmic, pressure-tapering arterial pulses from the live stump bone.
 func follow_stump_pulses(stump_position: Callable, direction: Vector3) -> void:
 	if blood_particles_per_hit <= 0 or not is_inside_tree():
 		return
 	var stamp := _effect_stamp
 	var spray := _spray_direction(Vector3.UP, direction)
-	for pulse in 4:
-		var timer := get_tree().create_timer(float(pulse) * 0.27)
-		timer.timeout.connect(_emit_followed_pulse.bind(stump_position, spray, stamp))
+	for pulse in 5:
+		var timer := get_tree().create_timer(float(pulse) * 0.24)
+		timer.timeout.connect(_emit_followed_pulse.bind(stump_position, spray, stamp, pulse))
 
 
-func _emit_followed_pulse(stump_position: Callable, spray: Vector3, stamp: int) -> void:
+func _emit_followed_pulse(
+	stump_position: Callable, spray: Vector3, stamp: int, pulse: int = 0
+) -> void:
 	if not is_inside_tree() or stamp != _effect_stamp or not stump_position.is_valid():
 		return
-	_emit_arterial_pulse(stump_position.call(), spray, stamp)
+	var origin: Vector3 = stump_position.call()
+	var pressure := clampf(1.0 - float(pulse) * 0.17, 0.28, 1.0)
+	_emit_arterial_pulse(origin, spray, stamp, pressure)
+	if pulse < 3:
+		var space := get_world_3d().direct_space_state
+		if space != null:
+			var arc_dir := (spray * (0.85 * pressure) + Vector3.DOWN * 0.65).normalized()
+			var hit := space.intersect_ray(
+				PhysicsRayQueryParameters3D.create(origin + arc_dir * 0.08, origin + arc_dir * 2.6, WORLD_LAYER)
+			)
+			if not hit.is_empty():
+				var hnorm: Vector3 = hit["normal"]
+				_spawn_decal(
+					hit["position"],
+					hnorm,
+					_rng.randf_range(0.16, 0.34) * pressure,
+					arc_dir,
+					false,
+					true,
+					2.0 if absf(hnorm.y) < 0.6 else 0.0
+				)
 
 
-func _emit_arterial_pulse(position: Vector3, spray: Vector3, stamp: int) -> void:
+func _emit_arterial_pulse(
+	position: Vector3, spray: Vector3, stamp: int, pressure: float = 1.0
+) -> void:
 	if not is_inside_tree() or stamp != _effect_stamp:
 		return
 	_emit_particles(
@@ -425,17 +641,17 @@ func _emit_arterial_pulse(position: Vector3, spray: Vector3, stamp: int) -> void
 		position,
 		spray,
 		{
-			"amount": 7,
+			"amount": maxi(3, int(round(8.0 * pressure))),
 			"lifetime": 0.55,
 			"randomness": 0.5,
-			"spread": 14.0,
-			"velocity_min": 2.6,
-			"velocity_max": 4.4,
+			"spread": lerpf(24.0, 12.0, pressure),
+			"velocity_min": 2.4 * pressure,
+			"velocity_max": 4.2 * pressure,
 			"gravity": Vector3(0.0, -9.8, 0.0),
 			"damping_min": 0.1,
 			"damping_max": 0.6,
-			"scale_min": 0.6,
-			"scale_max": 1.1,
+			"scale_min": 0.52 * pressure + 0.15,
+			"scale_max": 1.05 * pressure + 0.15,
 			"offset": 0.02,
 			"spray_direction": spray,
 			"align_y": true,
@@ -510,7 +726,9 @@ func _spray_direction(normal: Vector3, direction: Vector3) -> Vector3:
 	return spray
 
 
-## One shared particle-construction path for the burst and the mist.
+## One shared pooled particle-emission path for bursts, drips, and mist.
+## Reuses detached CPUParticles3D nodes from `_emitter_pool` so sustained fire
+## allocates zero particle nodes or timers.
 func _emit_particles(
 	node_name: String,
 	position: Vector3,
@@ -522,13 +740,21 @@ func _emit_particles(
 ) -> void:
 	if settings.get("amount", 0) <= 0:
 		return
-	var particles := CPUParticles3D.new()
+	var particles: CPUParticles3D = null
+	while not _emitter_pool.is_empty():
+		var candidate := _emitter_pool.pop_back() as CPUParticles3D
+		if is_instance_valid(candidate):
+			particles = candidate
+			break
+	if particles == null:
+		particles = CPUParticles3D.new()
+		particles.one_shot = true
+		particles.explosiveness = 1.0
+		particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	particles.name = node_name
-	particles.one_shot = true
 	particles.emitting = false
 	particles.amount = int(settings["amount"])
 	particles.lifetime = float(settings["lifetime"])
-	particles.explosiveness = 1.0
 	particles.randomness = float(settings["randomness"])
 	var spray: Vector3 = settings.get("spray_direction", normal)
 	if spray.length_squared() < 0.0001:
@@ -542,26 +768,20 @@ func _emit_particles(
 	particles.damping_max = float(settings["damping_max"])
 	particles.scale_amount_min = float(settings["scale_min"])
 	particles.scale_amount_max = float(settings["scale_max"])
-	if bool(settings.get("align_y", false)):
-		particles.particle_flag_align_y = true
-	if _blood_scale_curve != null:
-		particles.scale_amount_curve = _blood_scale_curve
+	particles.particle_flag_align_y = bool(settings.get("align_y", false))
+	particles.scale_amount_curve = _blood_scale_curve
 	particles.mesh = mesh
 	particles.material_override = material
 	particles.color_ramp = color_ramp
-	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(particles)
-	particles.global_position = position + normal.normalized() * float(settings["offset"])
+	var offset_normal := normal.normalized() if normal.length_squared() > 0.0001 else Vector3.UP
+	particles.global_position = position + offset_normal * float(settings["offset"])
+	particles.restart()
 	particles.emitting = true
-	# The particles belong to the event, so the timer does too: a room reset
-	# frees the event and takes its timer with it instead of firing into a freed
-	# particle node.
-	var life := Timer.new()
-	life.one_shot = true
-	life.wait_time = particles.lifetime + 1.3
-	life.timeout.connect(particles.queue_free)
-	particles.add_child(life)
-	life.start()
+	_active_emitters.append({
+		"node": particles,
+		"ttl": particles.lifetime + 0.35,
+	})
 
 
 ## Downward surface query shared by impact pools and the bleed tick.
@@ -763,6 +983,24 @@ func stop_bleeding() -> void:
 
 
 func _process(delta: float) -> void:
+	if not _active_emitters.is_empty():
+		for i in range(_active_emitters.size() - 1, -1, -1):
+			var entry: Dictionary = _active_emitters[i]
+			var ttl := float(entry["ttl"]) - delta
+			entry["ttl"] = ttl
+			if ttl > 0.0:
+				continue
+			var node := entry["node"] as CPUParticles3D
+			_active_emitters.remove_at(i)
+			if node == null or not is_instance_valid(node):
+				continue
+			node.emitting = false
+			if node.get_parent() == self:
+				remove_child(node)
+			if _emitter_pool.size() < MAX_POOLED_EMITTERS:
+				_emitter_pool.append(node)
+			else:
+				node.queue_free()
 	if _bleed_time_left <= 0.0:
 		return
 	if _bleed_anchor == null or not is_instance_valid(_bleed_anchor):
@@ -805,8 +1043,7 @@ func _retire(decal: GoreDecal) -> void:
 		_retiring_decals.append(decal)
 	while _retiring_decals.size() > 64:
 		var dead: GoreDecal = _retiring_decals.pop_front()
-		if is_instance_valid(dead):
-			dead.queue_free()
+		_recycle_decal(dead)
 
 
 ## Everything on screen: impact/pool decals, trail marks and retiring decals.
@@ -845,8 +1082,20 @@ func reset_effects() -> void:
 	_pool_decals.clear()
 	_impact_marks.clear()
 	_mark_sever_pool = false
+	_active_emitters.clear()
 	for child in get_children():
-		child.free()
+		if child is GoreDecal and _decal_pool.size() < MAX_POOLED_DECALS:
+			var decal := child as GoreDecal
+			decal.mark_pooled()
+			remove_child(decal)
+			_decal_pool.append(decal)
+		elif child is CPUParticles3D and _emitter_pool.size() < MAX_POOLED_EMITTERS:
+			var emitter := child as CPUParticles3D
+			emitter.emitting = false
+			remove_child(emitter)
+			_emitter_pool.append(emitter)
+		else:
+			child.free()
 	_active_decals.clear()
 	_retiring_decals.clear()
 	_trail_decals.clear()
@@ -938,7 +1187,8 @@ func _spawn_decal(
 	size: float,
 	direction: Vector3 = Vector3.ZERO,
 	pool: bool = false,
-	trail: bool = false
+	trail: bool = false,
+	mode_override: float = -1.0
 ) -> GoreDecal:
 	if not is_inside_tree():
 		return null
@@ -950,9 +1200,6 @@ func _spawn_decal(
 		normal = Vector3.UP
 	normal = normal.normalized()
 
-	# Align the shader's stretch axis with the tangential part of the shot when
-	# possible. A straight-on hit gets an isotropic splat; a grazing hit gets
-	# pulled along the surface like a real spray.
 	var flat_direction := direction - normal * direction.dot(normal)
 	var tangent: Vector3
 	if not pool and flat_direction.length_squared() > 0.0025:
@@ -964,79 +1211,52 @@ func _spawn_decal(
 		tangent = Vector3.RIGHT
 	var bitangent := normal.cross(tangent).normalized()
 	var basis := Basis(tangent, bitangent, normal)
-	if _rng.randf() < 0.5:
+	if _rng.randf() < 0.5 and (pool or flat_direction.length_squared() <= 0.0025):
 		basis = Basis(normal, PI) * basis
 
-	var material := ShaderMaterial.new()
-	material.shader = GorePaths.SHADER_BLOOD_SPLATTER
-	material.render_priority = 1
-	material.set_shader_parameter("seed", _rng.randf_range(0.0, 100.0))
-	material.set_shader_parameter("progress", 0.0)
-	# A small blob with 16 long streaks reads as a stamped asterisk. A fatter
-	# blob, fewer streaks and more satellite drops reads as liquid that hit a
-	# surface and spread.
-	material.set_shader_parameter(
-		"blob_size", _rng.randf_range(0.34, 0.48) if pool else _rng.randf_range(0.2, 0.34)
+	var is_wall := not pool and absf(normal.y) < 0.6
+	var style_mode := mode_override
+	if style_mode < 0.0:
+		if pool:
+			style_mode = 1.0
+		elif is_wall:
+			style_mode = 2.0
+		elif trail:
+			style_mode = 3.0
+		else:
+			style_mode = 0.0
+
+	var seed_val := _rng.randf_range(0.0, 100.0)
+	var blob_sz := _rng.randf_range(0.34, 0.48) if pool else _rng.randf_range(0.20, 0.34)
+	var streaks := float(_rng.randi_range(3, 6) if pool else _rng.randi_range(4, 8))
+	var drops := _rng.randf_range(0.05, 0.20) if pool else _rng.randf_range(0.50, 0.90)
+	var stretch_v := (
+		_rng.randf_range(0.0, 0.16)
+		if pool
+		else (_rng.randf_range(0.35, 0.95) if style_mode < 0.5 and flat_direction.length_squared() > 0.0025 else _rng.randf_range(0.0, 0.30))
 	)
-	material.set_shader_parameter(
-		"streak_count", _rng.randi_range(3, 6) if pool else _rng.randi_range(5, 9)
-	)
-	material.set_shader_parameter(
-		"droplets", _rng.randf_range(0.05, 0.2) if pool else _rng.randf_range(0.55, 0.95)
-	)
-	material.set_shader_parameter(
-		"stretch", _rng.randf_range(0.0, 0.2) if pool else _rng.randf_range(0.0, 0.35)
-	)
-	material.set_shader_parameter(
-		"stretch_angle", _rng.randf_range(-180.0, 180.0) if pool else _rng.randf_range(-8.0, 8.0)
-	)
-	material.set_shader_parameter("dry", 0.0)
-	material.set_shader_parameter("opacity", blood_decal_opacity)
-	# A pool lies on the floor and does not run down it; a spray on a wall gets
-	# the plane-space direction of world down, so the shader tears a real
-	# gravity channel instead of a round stamp that stays put.
+	var stretch_ang := _rng.randf_range(-180.0, 180.0) if pool else _rng.randf_range(-8.0, 8.0)
+
 	var drip_angle := 0.0
 	var drip_strength := 0.0
-	if not pool and absf(normal.y) < 0.6:
+	if is_wall:
 		var down_local := basis.inverse() * Vector3.DOWN
 		if down_local.length_squared() > 0.0001:
 			drip_angle = atan2(down_local.y, down_local.x)
-		drip_strength = clampf(0.5 + size * 0.55, 0.0, 1.0)
-	material.set_shader_parameter("drip_angle", drip_angle)
-	material.set_shader_parameter("drip_strength", drip_strength)
-	material.set_shader_parameter(
-		"color_fresh",
-		Color(
-			# (2.0, 1.55, 1.55) over the old near-pure red base produced a synthetic
-			# primary red. The base now carries the real crimson hue, so the fresh-
-			# decal lift is gentler and keeps it.
-			minf(blood_color.r * 1.70, 1.0),
-			minf(blood_color.g * 1.45, 1.0),
-			minf(blood_color.b * 1.45, 1.0),
-			1.0
-		)
-	)
-	material.set_shader_parameter(
-		"color_dry", Color(blood_color.r * 0.62, blood_color.g * 0.72, blood_color.b * 0.78, 1.0)
-	)
+		drip_strength = clampf(0.55 + size * 0.55, 0.0, 1.0)
 
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE
-	quad.material = material
-
-	var decal := GoreDecal.new()
-	decal.name = "BloodSplat"
-	decal.mesh = quad
-	decal.configure(
-		material,
+	var decal := _acquire_decal()
+	decal.configure_instance(
 		blood_pool_grow_seconds if pool else blood_decal_grow_seconds,
 		blood_decal_dry_seconds,
 		blood_decal_lifetime_seconds,
 		blood_decal_fade_seconds,
-		blood_decal_opacity
+		blood_decal_opacity,
+		style_mode,
+		Vector4(seed_val, blob_sz, streaks, drops),
+		Vector4(stretch_v, stretch_ang, drip_angle, drip_strength)
 	)
 	add_child(decal)
-	decal.finished.connect(_on_decal_finished)
 	decal.global_transform = Transform3D(basis, position + normal * 0.008)
 	var aspect := _rng.randf_range(0.72, 1.15)
 	decal.scale = Vector3(maxf(size, 0.05), maxf(size * aspect, 0.05), 1.0)
@@ -1048,13 +1268,34 @@ func _spawn_decal(
 		return decal
 	_active_decals.append(decal)
 	_prune_decals()
-	# Mark a sever pool before the cap runs, so this spawn cannot fade it.
 	if pool:
 		_remember_pool(decal, normal)
-	# The active set is capped. The oldest ordinary decal fades. A sever pool
-	# stays: the cap retires the splats around it instead.
 	_evict_to_cap()
 	return decal
+
+
+func _acquire_decal() -> GoreDecal:
+	while not _decal_pool.is_empty():
+		var candidate := _decal_pool.pop_back() as GoreDecal
+		if is_instance_valid(candidate):
+			return candidate
+	var decal := GoreDecal.new()
+	decal.name = "BloodSplat"
+	decal.mesh = _shared_decal_quad
+	decal.finished.connect(_on_decal_finished)
+	return decal
+
+
+func _recycle_decal(decal: GoreDecal) -> void:
+	if decal == null or not is_instance_valid(decal):
+		return
+	if decal.get_parent() == self:
+		remove_child(decal)
+	if _decal_pool.size() < MAX_POOLED_DECALS:
+		decal.mark_pooled()
+		_decal_pool.append(decal)
+	else:
+		decal.queue_free()
 
 
 ## Drop the oldest ordinary splat until the active set fits. A sever accent is
@@ -1080,6 +1321,7 @@ func _on_decal_finished(decal: GoreDecal) -> void:
 	_active_decals.erase(decal)
 	_retiring_decals.erase(decal)
 	_trail_decals.erase(decal)
+	_recycle_decal(decal)
 
 
 func _prune_decals() -> void:

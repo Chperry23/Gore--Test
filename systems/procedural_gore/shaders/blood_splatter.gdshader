@@ -1,55 +1,27 @@
-// Procedural Blood Splatter Decal for Godot 4
-// MIT License. Copyright (c) 2026 gennai (https://gennai.itch.io)
-// Source: https://godotshaders.com/shader/blood-splatter-decal-shader
-//
-// A blood splatter for floors and walls: a ragged central blob, long streaks that end in a
-// round drop, and many small satellite drops around it. Put it on a MeshInstance3D with a
-// flat PlaneMesh or QuadMesh (for example 2 x 2) and lay it on the surface, just in front
-// of it. The shader pushes the mesh a little along its normal, so it does not flicker
-// against the surface. Use a new seed for every splatter and rotate the node for variety.
-//
-// Animate progress from 0 to 1 for a hit: the splash shoots out and settles within about
-// a quarter of a second. dry goes from 0 (fresh and glossy) to 1 (dark and matte) over time.
-// stretch pulls the splatter into an ellipse along stretch_angle, for a hit at an angle.
-// No textures: the pattern is computed in the shader with sin-free hashes, so it looks
-// the same on every renderer.
-//
-// Local modifications for Procedural Gore Lab: added the `opacity` uniform so the decal
-// manager can fade the oldest splatter out before freeing it, and toned down the wet
-// specular so a flat pool does not turn into a mirror-white hotspot under a ceiling light.
-// The MIT notice is included in shaders/LICENSE-blood-splatter.md.
+// Procedural Multi-Mode Blood Splatter Decal for Godot 4
+// Based on MIT blood-splatter-decal-shader (Copyright (c) 2026 gennai)
+// Upgraded for Procedural Gore Lab with per-instance uniforms (one shared
+// QuadMesh + ShaderMaterial across all decals) and 4 distinct physical modes:
+//   mode 0: directional cast-off / exit streak
+//   mode 1: smooth coalescing glossy floor pool (no spiky starburst spokes)
+//   mode 2: vertical gravity wall splash & downward rivulet run
+//   mode 3: organic wound micro-drop cluster
+
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
 
-group_uniforms splash;
-// 0 = nothing yet, 1 = the finished splatter. Animate this for a hit.
-uniform float progress : hint_range(0.0, 1.0) = 1.0;
-// Changes the pattern. Use a different value for every splatter.
-uniform float seed : hint_range(0.0, 100.0) = 1.0;
-// Size of the central blob, as a fraction of the plane.
-uniform float blob_size : hint_range(0.05, 0.6) = 0.22;
-// Number of long streaks.
-uniform int streak_count : hint_range(3, 24) = 12;
-// How many small drops are around the splatter.
-uniform float droplets : hint_range(0.0, 1.0) = 0.6;
-// Pulls the splatter into an ellipse. 0 = round.
-uniform float stretch : hint_range(0.0, 2.0) = 0.0;
-// Direction of the stretch, in degrees on the plane.
-uniform float stretch_angle : hint_range(-180.0, 180.0) = 0.0;
-
-group_uniforms look;
-// 0 = fresh, red and glossy. 1 = dry, dark brown and matte.
-uniform float dry : hint_range(0.0, 1.0) = 0.0;
-uniform vec4 color_fresh : source_color = vec4(0.5, 0.055, 0.048, 1.0);
-uniform vec4 color_dry : source_color = vec4(0.18, 0.045, 0.035, 1.0);
-// How far the mesh is pushed along its normal, in metres.
+// Shared material uniforms (same across all decals).
+uniform vec4 color_fresh : source_color = vec4(0.46, 0.036, 0.030, 1.0);
+uniform vec4 color_dry : source_color = vec4(0.16, 0.032, 0.025, 1.0);
 uniform float lift : hint_range(0.0, 0.05) = 0.004;
-// Fade multiplier used by the decal manager when it retires old splatters.
-uniform float opacity : hint_range(0.0, 1.0) = 1.0;
-// Direction a run drips in, as an angle in the decal's own plane (the
-// manager computes it from world down). 0 disables the run for floors.
-uniform float drip_angle : hint_range(-3.1416, 3.1416) = 0.0;
-uniform float drip_strength : hint_range(0.0, 1.0) = 0.0;
+
+// Per-instance packed uniforms (3 vec4 slots = 12 floats, well inside GL 3.3 limits):
+//   anim:  (progress, dry, opacity, style_mode)
+//   shape: (seed, blob_size, streak_count, droplets)
+//   flow:  (stretch, stretch_angle_deg, drip_angle_rad, drip_strength)
+instance uniform vec4 anim = vec4(1.0, 0.0, 0.92, 0.0);
+instance uniform vec4 shape = vec4(1.0, 0.28, 6.0, 0.6);
+instance uniform vec4 flow = vec4(0.0, 0.0, 0.0, 0.0);
 
 float bs_hash(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -77,107 +49,181 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 p = (UV - 0.5) * 2.0;
+	float progress = clamp(anim.x, 0.0, 1.0);
+	float dry = clamp(anim.y, 0.0, 1.0);
+	float opacity = clamp(anim.z, 0.0, 1.0);
+	float mode = anim.w;
+
+	float seed = shape.x;
+	float blob_size = shape.y;
+	float streak_count = max(shape.z, 1.0);
+	float droplets = shape.w;
+
+	float stretch = flow.x;
+	float stretch_angle = flow.y;
+	float drip_angle = flow.z;
+	float drip_strength = flow.w;
+
+	vec2 raw_p = (UV - 0.5) * 2.0;
+	vec2 p = raw_p;
 	float ca = cos(radians(stretch_angle));
 	float sa = sin(radians(stretch_angle));
 	p = vec2(ca * p.x + sa * p.y, -sa * p.x + ca * p.y);
 	p.x /= 1.0 + stretch;
+
 	float r = length(p);
-	float ang = atan(p.y, p.x);
+	float ang = atan(p.y, abs(p.x) < 1e-5 ? 1e-5 : p.x);
 	float s = seed * 3.17;
-	// The splash shoots out fast and then settles.
-	float g = 1.0 - pow(1.0 - clamp(progress, 0.0, 1.0), 3.0);
+	float g = 1.0 - pow(1.0 - progress, 3.0);
 	float aa = max(fwidth(r) * 1.5, 0.004);
-
-	// central blob with a ragged edge
 	vec2 dir = vec2(cos(ang), sin(ang));
-	float rag = bs_noise(dir * 3.0 + s) * 0.7 + bs_noise(dir * 7.0 + s * 2.0) * 0.3;
-	float blob_r = blob_size * g * (0.65 + 0.7 * rag);
-	float blob = 1.0 - smoothstep(blob_r - aa, blob_r + aa, r);
 
-	// streaks that end in a drop
-	float n = float(streak_count);
-	float sect = (ang / TAU + 0.5) * n + bs_hash1(s) * 10.0;
-	float id = floor(sect);
-	float f = abs(fract(sect) - 0.5) * 2.0;
-	float h0 = bs_hash1(id * 1.31 + s);
-	float h1 = bs_hash1(id * 2.17 + s + 4.0);
-	float len = (0.35 + 0.6 * h0 * h0) * g;
-	float tfrac = clamp((r - blob_r * 0.5) / max(len, 0.01), 0.0, 1.0);
-	float lat = f * PI * r / n;
-	float wd = 0.004 + 0.03 * (1.0 - tfrac) * (0.5 + h1);
-	float streak = (1.0 - smoothstep(wd * 0.5, wd, lat)) * step(r, len) * step(h1, 0.78);
-	streak *= smoothstep(0.0, 0.1, r);
-	// round drop at the end of a streak
-	float dist_tip = length(vec2(r - len, lat));
-	float drop_r = 0.012 + 0.02 * h1;
-	float tip = (1.0 - smoothstep(drop_r - aa, drop_r + aa, dist_tip)) * step(h1, 0.78) * step(0.12, h0) * step(0.6, g);
-
-	// small satellite drops in a grid, thinning out with distance
+	float blob = 0.0;
+	float blob_r = blob_size * g;
+	float streak = 0.0;
+	float tip = 0.0;
 	float dsum = 0.0;
-	vec2 q = p * 11.0;
-	vec2 qi = floor(q);
-	vec2 qf = fract(q);
-	for (int y = -1; y <= 1; y++) {
-		for (int x = -1; x <= 1; x++) {
-			vec2 gc = vec2(float(x), float(y));
-			vec2 cid = qi + gc + s;
-			vec2 o = vec2(bs_hash(cid), bs_hash(cid + 19.1));
-			float present = bs_hash(cid + 7.7);
-			float rr = length((qi + gc + o) / 11.0);
-			float prob = droplets * smoothstep(1.0, 0.25, rr) * smoothstep(blob_r * 0.8, blob_r * 1.6, rr);
-			float sz = 0.1 + 0.28 * bs_hash(cid + 3.3);
-			float dd = length(gc + o - qf);
-			float on = step(present, prob * 0.55) * step(rr, g * 1.05);
-			dsum = max(dsum, on * (1.0 - smoothstep(sz * 0.7, sz, dd)));
+	float drip = 0.0;
+
+	if (mode > 0.5 && mode < 1.5) {
+		// MODE 1: Smooth coalescing glossy floor pool (organic lobes, NO spikes).
+		float lobe1 = bs_noise(dir * 2.2 + s) * 0.55 + bs_noise(dir * 4.5 + s * 1.9) * 0.30 + bs_noise(dir * 9.0 + s * 3.1) * 0.15;
+		float pool_r = blob_size * 1.38 * g * (0.72 + 0.52 * lobe1);
+		// Secondary offset puddle lobe to break circular symmetry.
+		vec2 lobe_off = vec2(cos(s * 1.7), sin(s * 2.3)) * (0.18 * g);
+		float r2 = length(p - lobe_off);
+		float pool_r2 = blob_size * 0.92 * g * (0.76 + 0.44 * bs_noise(dir * 3.0 + s + 5.1));
+		float b1 = 1.0 - smoothstep(pool_r - aa * 2.0, pool_r + aa * 2.0, r);
+		float b2 = 1.0 - smoothstep(pool_r2 - aa * 2.0, pool_r2 + aa * 2.0, r2);
+		blob = max(b1, b2);
+		blob_r = pool_r;
+		// Just a few tiny organic splash droplets around the pool edge.
+		vec2 q = p * 9.0;
+		vec2 qi = floor(q);
+		vec2 qf = fract(q);
+		for (int y = -1; y <= 1; y++) {
+			for (int x = -1; x <= 1; x++) {
+				vec2 gc = vec2(float(x), float(y));
+				vec2 cid = qi + gc + s;
+				vec2 o = vec2(bs_hash(cid), bs_hash(cid + 19.1));
+				float present = bs_hash(cid + 7.7);
+				float rr = length((qi + gc + o) / 9.0);
+				float prob = droplets * 0.35 * smoothstep(0.95, 0.35, rr) * smoothstep(pool_r * 0.95, pool_r * 1.35, rr);
+				float sz = 0.08 + 0.16 * bs_hash(cid + 3.3);
+				float dd = length(gc + o - qf);
+				dsum = max(dsum, step(present, prob) * step(rr, g * 1.05) * (1.0 - smoothstep(sz * 0.7, sz, dd)));
+			}
+		}
+	} else if (mode > 2.5) {
+		// MODE 3: Active wound drip cluster (scattered organic rounded micro-drops).
+		vec2 q = p * 6.5;
+		vec2 qi = floor(q);
+		vec2 qf = fract(q);
+		for (int y = -1; y <= 1; y++) {
+			for (int x = -1; x <= 1; x++) {
+				vec2 gc = vec2(float(x), float(y));
+				vec2 cid = qi + gc + s;
+				vec2 o = vec2(bs_hash(cid), bs_hash(cid + 13.7));
+				float present = bs_hash(cid + 5.3);
+				float rr = length((qi + gc + o) / 6.5);
+				float prob = smoothstep(0.88, 0.08, rr) * 0.58;
+				float sz = 0.14 + 0.24 * bs_hash(cid + 2.9);
+				float dd = length(gc + o - qf);
+				float drop = step(present, prob) * step(rr, g * 1.02) * (1.0 - smoothstep(sz * 0.65, sz, dd));
+				dsum = max(dsum, drop);
+			}
+		}
+		// One small central drop so every drip cluster reads clearly.
+		float center_r = blob_size * 0.48 * g * (0.85 + 0.3 * bs_noise(dir * 3.0 + s));
+		blob = 1.0 - smoothstep(center_r - aa, center_r + aa, r);
+		blob_r = center_r;
+	} else {
+		// MODE 0 (directional exit/cast-off streak) & MODE 2 (vertical wall splash + drips).
+		float rag = bs_noise(dir * 3.0 + s) * 0.65 + bs_noise(dir * 7.0 + s * 2.0) * 0.35;
+		blob_r = blob_size * g * (0.68 + 0.64 * rag);
+		blob = 1.0 - smoothstep(blob_r - aa, blob_r + aa, r);
+
+		// Directional fan bias on Mode 0 so streaks fly forward (+X) rather than forming a symmetric asterisk.
+		float fwd_bias = (mode < 0.5) ? smoothstep(-0.35, 0.85, cos(ang)) : 1.0;
+		float n = streak_count;
+		float sect = (ang / TAU + 0.5) * n + bs_hash1(s) * 10.0;
+		float id = floor(sect);
+		float f = abs(fract(sect) - 0.5) * 2.0;
+		float h0 = bs_hash1(id * 1.31 + s);
+		float h1 = bs_hash1(id * 2.17 + s + 4.0);
+		float len = (0.28 + 0.65 * h0 * h0) * g * mix(0.35, 1.0, fwd_bias);
+		float tfrac = clamp((r - blob_r * 0.5) / max(len, 0.01), 0.0, 1.0);
+		float lat = f * PI * r / n;
+		float wd = 0.005 + 0.028 * (1.0 - tfrac) * (0.5 + h1);
+		streak = (1.0 - smoothstep(wd * 0.5, wd, lat)) * step(r, len) * step(h1, 0.72 * mix(0.45, 1.0, fwd_bias));
+		streak *= smoothstep(0.0, 0.1, r);
+
+		float dist_tip = length(vec2(r - len, lat));
+		float drop_r = 0.012 + 0.02 * h1;
+		tip = (1.0 - smoothstep(drop_r - aa, drop_r + aa, dist_tip)) * step(h1, 0.72 * mix(0.45, 1.0, fwd_bias)) * step(0.14, h0) * step(0.55, g);
+
+		// Satellite droplets
+		vec2 q = p * 10.5;
+		vec2 qi = floor(q);
+		vec2 qf = fract(q);
+		for (int y = -1; y <= 1; y++) {
+			for (int x = -1; x <= 1; x++) {
+				vec2 gc = vec2(float(x), float(y));
+				vec2 cid = qi + gc + s;
+				vec2 o = vec2(bs_hash(cid), bs_hash(cid + 19.1));
+				float present = bs_hash(cid + 7.7);
+				vec2 cell_p = (qi + gc + o) / 10.5;
+				float rr = length(cell_p);
+				float dir_w = (mode < 0.5) ? smoothstep(-0.25, 0.75, cell_p.x / max(rr, 0.001)) : 1.0;
+				float prob = droplets * smoothstep(1.0, 0.22, rr) * smoothstep(blob_r * 0.75, blob_r * 1.5, rr) * mix(0.35, 1.0, dir_w);
+				float sz = 0.10 + 0.25 * bs_hash(cid + 3.3);
+				float dd = length(gc + o - qf);
+				float on = step(present, prob * 0.52) * step(rr, g * 1.05);
+				dsum = max(dsum, on * (1.0 - smoothstep(sz * 0.7, sz, dd)));
+			}
+		}
+
+		// MODE 2 / vertical surfaces: multiple gravity rivulets running downward.
+		if (drip_strength > 0.001) {
+			vec2 drip_dir = vec2(cos(drip_angle), sin(drip_angle));
+			vec2 drip_side = vec2(-drip_dir.y, drip_dir.x);
+			float along = dot(raw_p, drip_dir);
+			float across = dot(raw_p, drip_side);
+			for (int k = 0; k < 3; k++) {
+				float fk = float(k);
+				float offset_x = (fk - 1.0) * (blob_size * 0.42) + (bs_hash1(s + fk * 9.3) - 0.5) * 0.08;
+				float start = blob_r * 0.35;
+				float reach = start + (0.32 + 0.55 * bs_hash1(s + 2.7 + fk * 4.1)) * drip_strength * g;
+				float run = step(start, along) * (1.0 - smoothstep(start, reach, along));
+				float t = clamp((along - start) / max(reach - start, 0.01), 0.0, 1.0);
+				float width = mix(0.032, 0.008, t) * (k == 1 ? 1.15 : 0.78);
+				float wobble = bs_noise(vec2(along * 9.0 + fk * 3.0, s)) - 0.5;
+				float local_x = across - offset_x + wobble * 0.022;
+				float channel = 1.0 - smoothstep(width * 0.4, width, abs(local_x));
+				float single_drip = run * channel;
+				float bead = 1.0 - smoothstep(0.010, 0.022, length(vec2(along - reach, local_x)));
+				single_drip = max(single_drip, bead * step(start, along));
+				drip = max(drip, single_drip);
+			}
+			drip *= (1.0 - dry * 0.65);
 		}
 	}
 
-	float m = max(max(blob, max(streak, tip)), dsum);
-	// A pooled blob is deep enough to stay wet for longer, while a thin streak
-	// dries inward from its edges, so dryness leads where the film is thin.
-	float thick = clamp(blob * 1.0 + 0.2, 0.0, 1.0);
+	float m = max(max(blob, max(streak, tip)), max(dsum, drip));
+	float thick = clamp(blob * 1.0 + 0.22, 0.0, 1.0);
 	float dryness = clamp(dry * (1.0 + (1.0 - thick) * 0.9), 0.0, 1.0);
-	// Gravity runs. A splash on a vertical surface is not a round stamp: blood
-	// gathers under the blob and tears a thin channel down the wall, ending in a
-	// hanging bead. The manager passes the plane-space down direction; the run
-	// lengthens while fresh and fades with the same dryness as the pool.
-	float drip = 0.0;
-	if (drip_strength > 0.001) {
-		vec2 drip_dir = vec2(cos(drip_angle), sin(drip_angle));
-		float along = dot(p, drip_dir);
-		float across = dot(p, vec2(-drip_dir.y, drip_dir.x));
-		float start = blob_r * 0.55;
-		float reach = start + (0.30 + 0.55 * bs_hash1(s + 2.7)) * drip_strength;
-		float run = step(start, along) * (1.0 - smoothstep(start, reach, along));
-		float t = clamp((along - start) / max(reach - start, 0.01), 0.0, 1.0);
-		float width = mix(0.036, 0.008, t);
-		float wobble = bs_noise(vec2(along * 9.0, s)) * 0.5 + 0.5;
-		float channel = 1.0 - smoothstep(width * 0.4, width, abs(across + (wobble - 0.5) * 0.02));
-		drip = run * channel;
-		float bead = 1.0 - smoothstep(0.010, 0.020, length(vec2(along - reach, across)));
-		drip = max(drip, bead * step(start, along));
-		drip *= (1.0 - dryness * 0.75);
-		m = max(m, drip);
-	}
-	float edge_fade = smoothstep(1.0, 0.85, length((UV - 0.5) * 2.0));
-	// A deep pool reads as dark venous red; a thin fresh film reflects more and
-	// reads as the brighter arterial red.
-	vec3 fresh = mix(color_fresh.rgb * 1.1, color_fresh.rgb * 0.64, thick);
+
+	float edge_fade = smoothstep(1.0, 0.85, length(raw_p));
+	vec3 fresh = mix(color_fresh.rgb * 1.12, color_fresh.rgb * 0.62, thick);
 	vec3 col = mix(fresh, color_dry.rgb, dryness);
-	// Wet blood on a floor keeps a tight highlight; the dry crust goes matte.
-	float gloss = (1.0 - dryness) * mix(0.35, 1.0, thick);
+	float gloss = (1.0 - dryness) * mix(0.38, 1.0, thick);
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-	// A pool is not one flat sheet. Thickness mottles the colour, and the rim
-	// that meets the floor dries first: it goes darker and browner while the
-	// centre stays wet, which is what keeps a puddle from reading as red paint.
+
 	float mottle = bs_noise(p * 6.5 + s * 1.7);
 	col *= mix(0.84, 1.06, mottle);
-	float rim = (1.0 - smoothstep(0.0, blob_r * 0.55, blob_r - r)) * (1.0 - dryness);
+	float rim = (1.0 - smoothstep(0.0, max(blob_r * 0.55, 0.01), blob_r - r)) * (1.0 - dryness);
 	col = mix(col, color_dry.rgb * 0.85, rim * 0.35);
-	// Serum separation. As a drop dries, the cells clot in the middle and a
-	// thin straw-coloured serum rim is left around them; that pale ring is one
-	// of the clearest "this is blood, not red paint" cues at close range.
+
 	float serum_band = smoothstep(blob_r * 0.70, blob_r * 0.94, r)
 		* (1.0 - smoothstep(blob_r * 0.94, blob_r * 1.06, r));
 	serum_band *= (1.0 - dryness) * step(0.03, blob);
@@ -186,22 +232,13 @@ void fragment() {
 		col * vec3(1.42, 1.22, 0.80) + vec3(0.010, 0.003, 0.0),
 		serum_band * 0.30
 	);
-	// A fresh run is thinner than the pool, so it dries to a browner, more
-	// translucent edge instead of the same deep red as the centre.
 	col = mix(col, color_dry.rgb * 1.05, clamp(drip, 0.0, 1.0) * 0.22);
+
 	ALBEDO = col;
-	// A free liquid surface is close to a mirror: n = 1.39, F0 about 0.027, and
-	// almost no roughness. 0.085/0.62 in the real room's three ceiling lights was
-	// a blown-out white hotspot, 0.20/0.42 read matte; 0.13 keeps a tight, bright
-	// glint without clipping.
 	ROUGHNESS = mix(0.66, 0.10, gloss);
-	SPECULAR = mix(0.12, 0.42, gloss);
-	// Grazing-angle sheen: the film reflects the room at the silhouette of a
-	// pool long before the specular lobe itself is visible.
+	SPECULAR = mix(0.12, 0.44, gloss);
 	EMISSION = color_fresh.rgb * fres * 0.16 * gloss
 		+ vec3(0.70, 0.50, 0.42) * pow(fres, 1.8) * 0.22 * gloss;
-	ALPHA = clamp(m, 0.0, 1.0) * edge_fade * mix(0.96, 0.9, dryness) * opacity;
-	// A run is a thinner film than a pool, so its alpha is lower than the
-	// blob it grew out of; a single solid red band would read as paint.
+	ALPHA = clamp(m, 0.0, 1.0) * edge_fade * mix(0.96, 0.90, dryness) * opacity;
 	ALPHA *= mix(1.0, 0.72, clamp(drip, 0.0, 1.0) * (1.0 - blob));
 }

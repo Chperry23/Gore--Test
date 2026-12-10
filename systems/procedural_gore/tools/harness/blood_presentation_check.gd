@@ -14,7 +14,9 @@ const SEED := 20261202
 const TORSO_DAMAGE := 40.0
 const PELLET_DAMAGE := 16.0
 const ARM_DAMAGE := 90.0
-const HEAD_DAMAGE := 40.0
+# Heavy decapitation hit (65 * 2.4 = 156 >= 144 catastrophic threshold); a
+# standard 40-dmg rifle headshot now kills & exposes skull without slicing off.
+const HEAD_DAMAGE := 65.0
 const IMPULSE := 7.4
 
 

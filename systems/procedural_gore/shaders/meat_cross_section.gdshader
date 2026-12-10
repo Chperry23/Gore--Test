@@ -107,8 +107,9 @@ void fragment() {
 	// room key. A faint self-lit base keeps the meat colour in shadow, the
 	// same way the retained neck dish does; the wet film still supplies the
 	// highlight on top of it.
-	EMISSION = muscle_color.rgb * 0.10
-		+ muscle_color.rgb * fres * 0.12 * film
-		+ vec3(0.72, 0.54, 0.45) * pow(fres, 1.6) * 0.52 * film * mix(0.55, 1.20, patch)
-		+ vec3(0.78, 0.60, 0.50) * pow(fres, 1.2) * 0.20 * varnish;
+	// Keep wet meat dark oxygenated crimson without peach/orange self-glow.
+	EMISSION = muscle_color.rgb * 0.06
+		+ muscle_color.rgb * fres * 0.08 * film
+		+ vec3(0.38, 0.06, 0.05) * pow(fres, 2.4) * 0.09 * film * mix(0.65, 1.15, patch)
+		+ vec3(0.42, 0.08, 0.06) * pow(fres, 2.0) * 0.06 * varnish;
 }
