@@ -1067,6 +1067,14 @@ func _make_hole_material(source: Material) -> ShaderMaterial:
 	return mat
 
 
+## Materials this body first draws only after a hit, for the lab's shader warm-up.
+func warmup_materials() -> Array[Material]:
+	var out: Array[Material] = []
+	if _cloth_mat != null:
+		out.append(_cloth_mat)
+	return out
+
+
 func _reveal_part(part: Part) -> void:
 	if part.inner != null and is_instance_valid(part.inner):
 		part.inner.visible = true
