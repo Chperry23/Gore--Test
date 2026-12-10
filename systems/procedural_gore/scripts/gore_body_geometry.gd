@@ -595,6 +595,7 @@ func _inward_shell(
 	var weld_sum_normal: Dictionary = {}
 	var weld_sum_area: Dictionary = {}
 	var weld_min_edge: Dictionary = {}
+	var weld_sum_centroid: Dictionary = {}
 	var v_keys: Array[Vector3i] = []
 	v_keys.resize(vertices.size())
 	for vi in vertices.size():
@@ -624,10 +625,34 @@ func _inward_shell(
 			var k := v_keys[corner]
 			weld_sum_normal[k] = (weld_sum_normal.get(k, Vector3.ZERO) as Vector3) + cross_n
 			weld_sum_area[k] = float(weld_sum_area.get(k, 0.0)) + area2
+			weld_sum_centroid[k] = (
+				(weld_sum_centroid.get(k, Vector3.ZERO) as Vector3) + (p0 + p1 + p2) / 3.0 * area2
+			)
 			var prev_e := float(weld_min_edge.get(k, 999.0))
 			if tri_min_edge < prev_e:
 				weld_min_edge[k] = tri_min_edge
 
+	# The garment's own faces at a scale where its millimetre triangles clear
+	# the ray test's fixed epsilon: a corner is never inset more than half the
+	# way to the far side of the garment, or it comes out of a thin lip or strap.
+	var thickness_scale := 1.0
+	var thickness_tree: TriangleMesh = null
+	var span := 0.0
+	for vi in vertices.size():
+		span = maxf(span, absf(vertices[vi].y))
+	if span > 0.0001:
+		thickness_scale = 1000.0 / span
+		var faces := PackedVector3Array()
+		for i in range(0, source_indices.size() - 2, 3):
+			for c in 3:
+				var corner_index := source_indices[i + c]
+				if corner_index < 0 or corner_index >= vertices.size():
+					faces.resize(faces.size() - c)
+					break
+				faces.append(vertices[corner_index] * thickness_scale)
+		thickness_tree = TriangleMesh.new()
+		if faces.is_empty() or not thickness_tree.create_from_faces(faces):
+			thickness_tree = null
 	# Precompute clamped inset position and smooth outward normal per source vertex.
 	var inset_pos := PackedVector3Array()
 	var inset_norm := PackedVector3Array()
@@ -656,8 +681,42 @@ func _inward_shell(
 			continue
 		var local_min := float(weld_min_edge.get(k, inset * 4.0))
 		var safe_inset := clampf(minf(inset, local_min * 0.45), 0.0018, inset)
-		inset_pos[vi] = vertices[vi] - smooth_n * safe_inset
-		inset_norm[vi] = smooth_n
+		if thickness_tree != null:
+			var origin := vertices[vi] * thickness_scale
+			var hit := thickness_tree.intersect_ray(origin - smooth_n * 0.05, -smooth_n)
+			if not hit.is_empty():
+				var far := (hit["position"] as Vector3).distance_to(origin) / thickness_scale
+				safe_inset = minf(safe_inset, far * 0.5)
+		# The placed corner must still see its garment along the normal it
+		# carries, or it stands outside the body at an open rim; the corner's
+		# own split normal is the fallback, and a corner neither sees is dropped.
+		var facing := smooth_n
+		if thickness_tree != null:
+			var facings: Array[Vector3] = [smooth_n]
+			if normals[vi].length_squared() > 0.0001:
+				facings.append(normals[vi].normalized())
+			facing = Vector3.ZERO
+			for candidate in facings:
+				var placed := (vertices[vi] - candidate * safe_inset) * thickness_scale
+				if not thickness_tree.intersect_ray(placed, candidate).is_empty():
+					facing = candidate
+					break
+			if facing == Vector3.ZERO:
+				vertex_valid[vi] = 0
+				continue
+		# A lining ray along `facing` would leave exactly through the garment's
+		# vertex, where two triangles share an edge and an exact test can slip
+		# between them; a fraction of a millimetre toward the faces it belongs to
+		# puts the corner behind a face instead of behind that vertex.
+		var toward: Vector3 = (weld_sum_centroid[k] as Vector3) / area_sum - vertices[vi]
+		toward -= facing * toward.dot(facing)
+		var shift := minf(0.0003, local_min * 0.1)
+		if toward.length_squared() > 1e-12:
+			toward = toward.normalized() * shift
+		else:
+			toward = Vector3.ZERO
+		inset_pos[vi] = vertices[vi] + toward - facing * safe_inset
+		inset_norm[vi] = facing
 		vertex_valid[vi] = 1
 
 	var out_vertices := PackedVector3Array()

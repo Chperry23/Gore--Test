@@ -2530,3 +2530,47 @@ Gates (Linux, Godot 4.7.2, before -> after): `check parts` lining `outside 155 -
 Linux; 197 is the Windows baseline), `look joints` 49.8/44.9/11.8/58.2, `look impulse`
 0.752/0.670/0.567: all identical before and after. Parser clean on both touched
 scripts; headless boot exit 0.
+
+## Phase 0: green gates after the Jolt and visceral merge (2026-12-10)
+
+Three gates were red on main at 3f03e65 (Linux, Godot 4.7.2):
+
+- `check weapons`: `E rack aim found slot -1`. Not physics. The visceral merge
+  turned on `physics/common/physics_interpolation`, which makes the player's
+  camera top-level; it follows the interpolated body and reads the player's own
+  `_pitch`. The harness teleported the player and wrote `camera.rotation.x`, so
+  the camera stayed at the spawn facing away (eye 0, 1.59, 7.2; facing -0.94).
+  Fix (harness only): `_aim_player` sets `_pitch`, resets interpolation and
+  syncs the aim. Every later shot now uses its intended pitch (-0.06, grenade
+  -0.45). Weapons OK; health deltas identical to the recorded baseline
+  (510->470/374/286/494).
+- `look settle`: `first_quiet=-1 asleep=0/20 spin=1.21`. The settle ramp ran and
+  held, but under Jolt the hands jittered on the floor at 1-5 rad/s, which woke
+  the hold through the spin threshold every time. Jolt ignores cone-twist bias
+  and softness, so the joint knobs the ramp relaxes do nothing there. Measured
+  on four shot variants (default, then each change):
+
+  | Jolt setting | settled |
+  | --- | --- |
+  | default (slop 0.02) | 0 of 4 |
+  | penetration_slop 0.01 | 0 of 1 |
+  | penetration_slop 0.002 | 4 of 4 (265/253/358/425 frames) |
+  | penetration_slop 0.005 + sleep_velocity_threshold 0.05 | 4 of 4 (308/175/318/150) |
+
+  Shipped the last row in `project.godot`. The standard shot settles at frame
+  146 (was 197 on Windows / 201 on Linux under Godot Physics).
+- `check parts`: lining `outside=2 tested=708`. The merge kept the visceral
+  branch's welded-normal `_inward_shell` and dropped the depth-aware lining from
+  d1f6573. Rather than reverting either, the welded shell now (1) clamps each
+  corner's inset to half the garment thickness behind it, (2) keeps a corner
+  only if it still sees its garment along the normal it carries (welded normal,
+  then the split normal), and (3) shifts each corner 0.3 mm (at most 10 % of
+  its shortest edge) toward its faces, because a lining ray along the normal
+  otherwise leaves exactly through the garment vertex, where an exact test can
+  slip between two triangles. `outside 2 -> 0`, `tested=715`.
+
+Gates after (same host): weapons OK, standoff 510->474, settle
+`first_quiet=146 asleep=20/20`, joints 62.1/45.8/29.8/56.1, impulse
+0.780/0.675/0.567, cap OK (`dish=0.0850`), parts OK. Joints, impulse, standoff
+and cap match the pre-change run on this host; they differ from the older
+Windows numbers because of the Jolt switch, not this pass. Boot exit 0.
