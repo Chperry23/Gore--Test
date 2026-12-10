@@ -15,10 +15,143 @@ var _cut_cap_builder := GoreCutCapBuilder.new()
 ## has baked the body onto one skin whose binds are the rest pose's inverse,
 ## so the pose delta is `bone_pose * bind` and the mesh is in metres.
 var _bind_pose_by_bone: Dictionary = {}
+var _bind_to_bone: Array[int] = []
+var _bone_to_bind: Dictionary = {}
+## Cached bind-space outer surface points and outward normals bucketed by
+## dominant bone index. Built once at rig init and refreshed only after a sever
+## or reset so hit snapping never calls `surface_get_arrays()` during combat.
+var _surface_bind_samples: Dictionary = {}
+var _surface_bind_normals: Dictionary = {}
+var _surface_cache_ready := false
 
 
 func _init(dummy: GoreDummy) -> void:
 	_dummy = dummy
+
+
+func invalidate_surface_cache() -> void:
+	_surface_cache_ready = false
+	_surface_bind_samples.clear()
+	_surface_bind_normals.clear()
+
+
+func _ensure_bind_tables() -> bool:
+	var mesh_instance := _dummy.mesh_instance
+	var skeleton := _dummy.skeleton
+	if mesh_instance == null or mesh_instance.skin == null or skeleton == null:
+		return false
+	if not _bind_to_bone.is_empty() and _bind_to_bone.size() == mesh_instance.skin.get_bind_count():
+		return true
+	var skin := mesh_instance.skin
+	_bind_to_bone.clear()
+	_bone_to_bind.clear()
+	_bind_pose_by_bone.clear()
+	for bind_idx in skin.get_bind_count():
+		var mapped := skin.get_bind_bone(bind_idx)
+		if mapped < 0:
+			mapped = skeleton.find_bone(StringName(
+				GorePoseSync.normalize_bone_name(String(skin.get_bind_name(bind_idx)))
+			))
+		_bind_to_bone.append(mapped)
+		if mapped >= 0:
+			_bind_pose_by_bone[mapped] = skin.get_bind_pose(bind_idx)
+			_bone_to_bind[mapped] = bind_idx
+	return true
+
+
+## Precomputes per-bone bind-space surface samples from the current body mesh.
+## Keeps hit snapping O(small bucket) with zero GPU readbacks on impact.
+func rebuild_surface_cache() -> void:
+	_surface_bind_samples.clear()
+	_surface_bind_normals.clear()
+	_surface_cache_ready = false
+	var mesh_instance := _dummy.mesh_instance
+	if mesh_instance == null or mesh_instance.mesh == null or not _ensure_bind_tables():
+		return
+	var raw_pts: Dictionary = {}
+	var raw_norms: Dictionary = {}
+	for surface_idx in mesh_instance.mesh.get_surface_count():
+		var mat := mesh_instance.mesh.surface_get_material(surface_idx)
+		if mat != null and mat.has_meta(&"gore_lining"):
+			continue
+		var arrays := mesh_instance.mesh.surface_get_arrays(surface_idx)
+		var vertices: Variant = arrays[Mesh.ARRAY_VERTEX]
+		if not vertices is PackedVector3Array or (vertices as PackedVector3Array).is_empty():
+			continue
+		var verts := vertices as PackedVector3Array
+		var norms: PackedVector3Array = (
+			arrays[Mesh.ARRAY_NORMAL]
+			if arrays[Mesh.ARRAY_NORMAL] is PackedVector3Array
+			else PackedVector3Array()
+		)
+		var bones: PackedInt32Array = (
+			arrays[Mesh.ARRAY_BONES]
+			if arrays[Mesh.ARRAY_BONES] is PackedInt32Array
+			else PackedInt32Array()
+		)
+		var weights: PackedFloat32Array = (
+			arrays[Mesh.ARRAY_WEIGHTS]
+			if arrays[Mesh.ARRAY_WEIGHTS] is PackedFloat32Array
+			else PackedFloat32Array()
+		)
+		var custom: PackedFloat32Array = (
+			arrays[Mesh.ARRAY_CUSTOM0]
+			if arrays[Mesh.ARRAY_CUSTOM0] is PackedFloat32Array
+			else PackedFloat32Array()
+		)
+		var vcount := verts.size()
+		var stride := maxi(1, bones.size() / vcount) if not bones.is_empty() else 4
+		if not weights.is_empty():
+			stride = mini(stride, maxi(1, weights.size() / vcount))
+		var step := maxi(1, vcount / 1800)
+		for vi in range(0, vcount, step):
+			var best_w := -1.0
+			var best_bind := -1
+			for s in stride:
+				var slot := vi * stride + s
+				if slot >= weights.size() or slot >= bones.size():
+					break
+				if weights[slot] > best_w:
+					best_w = weights[slot]
+					best_bind = bones[slot]
+			var bone_idx := (
+				_bind_to_bone[best_bind]
+				if best_bind >= 0 and best_bind < _bind_to_bone.size()
+				else -1
+			)
+			if bone_idx < 0:
+				continue
+			var bpos := (
+				Vector3(custom[vi * 4], custom[vi * 4 + 1], custom[vi * 4 + 2])
+				if custom.size() >= (vi + 1) * 4
+				else verts[vi]
+			)
+			var bnorm := norms[vi].normalized() if vi < norms.size() and norms[vi].length_squared() > 0.0001 else Vector3.FORWARD
+			if not raw_pts.has(bone_idx):
+				raw_pts[bone_idx] = []
+				raw_norms[bone_idx] = []
+			(raw_pts[bone_idx] as Array).append(bpos)
+			(raw_norms[bone_idx] as Array).append(bnorm)
+
+	for bone_key in raw_pts.keys():
+		var pts_list: Array = raw_pts[bone_key]
+		var nms_list: Array = raw_norms[bone_key]
+		var compact_p := PackedVector3Array()
+		var compact_n := PackedVector3Array()
+		var stride_s := maxi(1, pts_list.size() / 140) if pts_list.size() > 140 else 1
+		for i in range(0, pts_list.size(), stride_s):
+			compact_p.append(pts_list[i])
+			compact_n.append(nms_list[i])
+		_surface_bind_samples[bone_key] = compact_p
+		_surface_bind_normals[bone_key] = compact_n
+	_surface_cache_ready = true
+
+
+func surface_cache_sample_count() -> int:
+	var total := 0
+	for k in _surface_bind_samples.keys():
+		total += (_surface_bind_samples[k] as PackedVector3Array).size()
+	return total
 
 
 ## Split `region` at `sever_root_idx` into the gib mesh and the retained
@@ -37,23 +170,12 @@ func extract(
 	head_ownership: bool = false
 ) -> Dictionary:
 	var mesh_instance := _dummy.mesh_instance
-	var skeleton := _dummy.skeleton
 	if mesh_instance == null or mesh_instance.skin == null or cut_frame.is_empty():
 		return {}
-	var skin := mesh_instance.skin
-	var bind_to_bone: Array[int] = []
-	var bone_to_bind := {}
-	_bind_pose_by_bone.clear()
-	for bind_idx in skin.get_bind_count():
-		var mapped := skin.get_bind_bone(bind_idx)
-		if mapped < 0:
-			mapped = skeleton.find_bone(StringName(
-				GorePoseSync.normalize_bone_name(String(skin.get_bind_name(bind_idx)))
-			))
-		bind_to_bone.append(mapped)
-		if mapped >= 0:
-			_bind_pose_by_bone[mapped] = skin.get_bind_pose(bind_idx)
-			bone_to_bind[mapped] = bind_idx
+	if not _ensure_bind_tables():
+		return {}
+	var bind_to_bone := _bind_to_bone
+	var bone_to_bind := _bone_to_bind
 
 	var mesh_xform := mesh_instance.global_transform
 	var cut_center: Vector3 = cut_frame.get("center_world", Vector3.ZERO)
@@ -78,20 +200,8 @@ func extract(
 		var weights: PackedFloat32Array = (
 			arrays[Mesh.ARRAY_WEIGHTS] if arrays[Mesh.ARRAY_WEIGHTS] != null else PackedFloat32Array()
 		)
-		var normals: PackedVector3Array = (
-			arrays[Mesh.ARRAY_NORMAL] if arrays[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
-		)
-		var uvs: PackedVector2Array = (
-			arrays[Mesh.ARRAY_TEX_UV] if arrays[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
-		)
 		var surface_material := mesh_instance.mesh.surface_get_material(surface_idx)
-		if surface_material != null and surface_material.has_meta(&"gore_lining"):
-			# The lining is rebuilt from the body the cut kept (see
-			# `append_lining`), so its pre-cut triangles are not split here.
-			# A lining copied before the cut can keep the limb's triangles
-			# the garment gave to the gib, and that sheet is the red layer
-			# an opening shows instead of solid flesh.
-			continue
+		var is_lining_surface := surface_material != null and surface_material.has_meta(&"gore_lining")
 		var vertex_count := vertices.size()
 
 		# FBX meshes from this rig use 8 influences per vertex, not 4. Read the
@@ -105,6 +215,7 @@ func extract(
 		var world_vertices := PackedVector3Array()
 		world_vertices.resize(vertex_count)
 		var pose_cache := {}
+		var need_world := (not is_lining_surface) or (not ownership)
 		for vi in vertex_count:
 			var best_weight := -1.0
 			var best_bind := -1
@@ -120,9 +231,49 @@ func extract(
 				if best_bind >= 0 and best_bind < bind_to_bone.size()
 				else -1
 			)
-			world_vertices[vi] = (
-				mesh_xform * (_bone_pose_delta(dominant[vi], pose_cache) * vertices[vi])
+			if need_world:
+				world_vertices[vi] = (
+					mesh_xform * (_bone_pose_delta(dominant[vi], pose_cache) * vertices[vi])
+				)
+
+		if is_lining_surface:
+			# Filter the pre-built subcutaneous lining directly instead of
+			# rebuilding all lining vertices from scratch after the cut.
+			var carries_cut_bone := false
+			if ownership:
+				for bone_idx in dominant:
+					if bone_set.has(bone_idx):
+						carries_cut_bone = true
+						break
+				if not carries_cut_bone:
+					body_mesh.add_surface_from_arrays(
+						Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, _surface_flags(arrays, bones_per_vertex)
+					)
+					body_mesh.surface_set_material(body_mesh.get_surface_count() - 1, surface_material)
+					continue
+			var lining_fallback := int(bone_to_bind.get(fallback_bone_idx, -1))
+			var kept_lining: Variant = GoreMeshSplitter.filter_lining_surface(
+				arrays,
+				world_vertices,
+				dominant,
+				bones_per_vertex,
+				bind_to_bone,
+				bone_set,
+				lining_fallback,
+				cut_center,
+				cut_axis,
+				ownership
 			)
+			if kept_lining != null:
+				body_mesh.add_surface_from_arrays(
+					Mesh.PRIMITIVE_TRIANGLES,
+					kept_lining,
+					[],
+					{},
+					_surface_flags(kept_lining, bones_per_vertex)
+				)
+				body_mesh.surface_set_material(body_mesh.get_surface_count() - 1, surface_material)
+			continue
 
 		# An ownership cut only splits a surface that carries the limb. A surface
 		# with none of that weight, such as the head, stays whole. The splitter
@@ -395,14 +546,17 @@ func append_lining(source: ArrayMesh, material: Material, inset_meters: float) -
 		lined.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, lining, [], {}, flags)
 		lined.surface_set_material(lined.get_surface_count() - 1, material)
 		lined_surfaces += 1
-	if lined_surfaces == 0:
+	if lined.get_surface_count() == 0:
 		return null
 	return lined
 
 
-## One inward copy of every triangle in `arrays`: each corner is pushed along
-## its own normal, the winding is reversed and the normals are flipped so the
-## copy faces the cavity.
+## Clamp-safe outward-facing subcutaneous flesh shell. Welds vertices by
+## position to average face normals smoothly, skips thin double-sided garment
+## accessories (vest pouches, straps, collars where opposite faces cancel out),
+## clamps inset against local triangle size, and preserves outward winding so
+## the flesh wall never pokes outside intact clothing and lights naturally
+## through bullet wounds.
 func _inward_shell(
 	arrays: Array, inset: float, bones_per_vertex: int, uv_scale: float
 ) -> Array:
@@ -435,41 +589,121 @@ func _inward_shell(
 		return []
 	if weights.size() != vertices.size() * bones_per_vertex:
 		return []
+
+	# Pass 1: Weld vertex positions on a 1 mm grid to compute smooth outward
+	# normals, total incident area, and shortest incident edge per position.
+	var weld_sum_normal: Dictionary = {}
+	var weld_sum_area: Dictionary = {}
+	var weld_min_edge: Dictionary = {}
+	var v_keys: Array[Vector3i] = []
+	v_keys.resize(vertices.size())
+	for vi in vertices.size():
+		v_keys[vi] = GoreMath.position_key(vertices[vi])
+
+	for i in range(0, source_indices.size() - 2, 3):
+		var i0 := source_indices[i]
+		var i1 := source_indices[i + 1]
+		var i2 := source_indices[i + 2]
+		if i0 < 0 or i1 < 0 or i2 < 0 or i0 >= vertices.size() or i1 >= vertices.size() or i2 >= vertices.size():
+			continue
+		var p0 := vertices[i0]
+		var p1 := vertices[i1]
+		var p2 := vertices[i2]
+		var e0 := p1 - p0
+		var e1 := p2 - p0
+		# Godot front faces use clockwise winding, so outward normal is e1 x e0.
+		var cross_n := e1.cross(e0)
+		var area2 := cross_n.length()
+		if area2 < 0.00000001:
+			continue
+		var l0 := e0.length()
+		var l1 := e1.length()
+		var l2 := (p2 - p1).length()
+		var tri_min_edge := minf(l0, minf(l1, l2))
+		for corner in [i0, i1, i2]:
+			var k := v_keys[corner]
+			weld_sum_normal[k] = (weld_sum_normal.get(k, Vector3.ZERO) as Vector3) + cross_n
+			weld_sum_area[k] = float(weld_sum_area.get(k, 0.0)) + area2
+			var prev_e := float(weld_min_edge.get(k, 999.0))
+			if tri_min_edge < prev_e:
+				weld_min_edge[k] = tri_min_edge
+
+	# Precompute clamped inset position and smooth outward normal per source vertex.
+	var inset_pos := PackedVector3Array()
+	var inset_norm := PackedVector3Array()
+	var vertex_valid := PackedByteArray()
+	inset_pos.resize(vertices.size())
+	inset_norm.resize(vertices.size())
+	vertex_valid.resize(vertices.size())
+	for vi in vertices.size():
+		var k := v_keys[vi]
+		var area_sum := float(weld_sum_area.get(k, 0.0))
+		if area_sum <= 0.00000001:
+			vertex_valid[vi] = 0
+			continue
+		var sum_n: Vector3 = weld_sum_normal[k]
+		var coherence := sum_n.length() / area_sum
+		# Opposing faces on thin double-sided pockets/straps/collars cancel out
+		# (`coherence < 0.22`), so exclude them while keeping torso/waist seam
+		# vertices intact so the inner flesh lining stays solid without gaps.
+		if coherence < 0.22:
+			vertex_valid[vi] = 0
+			continue
+		var smooth_n := sum_n.normalized()
+		# Also reject corners whose split normal fights the welded normal sharply.
+		if normals[vi].length_squared() > 0.0001 and normals[vi].normalized().dot(smooth_n) < 0.15:
+			vertex_valid[vi] = 0
+			continue
+		var local_min := float(weld_min_edge.get(k, inset * 4.0))
+		var safe_inset := clampf(minf(inset, local_min * 0.45), 0.0018, inset)
+		inset_pos[vi] = vertices[vi] - smooth_n * safe_inset
+		inset_norm[vi] = smooth_n
+		vertex_valid[vi] = 1
+
 	var out_vertices := PackedVector3Array()
 	var out_normals := PackedVector3Array()
 	var out_uvs := PackedVector2Array()
 	var out_bones := PackedInt32Array()
 	var out_weights := PackedFloat32Array()
 	var out_indices := PackedInt32Array()
+	var remap := PackedInt32Array()
+	remap.resize(vertices.size())
+	remap.fill(-1)
 	var safe_scale := maxf(uv_scale, 0.0001)
+
 	for i in range(0, source_indices.size() - 2, 3):
-		var corners: Array[int] = [source_indices[i], source_indices[i + 1], source_indices[i + 2]]
-		var usable := true
-		for corner in corners:
-			if corner < 0 or corner >= vertices.size():
-				usable = false
-				break
-		if not usable:
+		var i0 := source_indices[i]
+		var i1 := source_indices[i + 1]
+		var i2 := source_indices[i + 2]
+		if i0 < 0 or i1 < 0 or i2 < 0 or i0 >= vertices.size() or i1 >= vertices.size() or i2 >= vertices.size():
 			continue
-		var base := out_vertices.size()
-		for corner in corners:
-			var inward: Vector3 = normals[corner]
-			if inward.length_squared() < 0.000001:
-				inward = Vector3.UP
-			inward = inward.normalized()
-			var point: Vector3 = vertices[corner] - inward * inset
-			out_vertices.append(point)
-			out_normals.append(-inward)
-			out_uvs.append(
-				Vector2(0.5, 0.5)
-				+ Vector2(point.x + point.z * 0.37, point.y + point.z * 0.61) / safe_scale
-			)
-			for slot in bones_per_vertex:
-				out_bones.append(bones[corner * bones_per_vertex + slot])
-				out_weights.append(weights[corner * bones_per_vertex + slot])
-		out_indices.append(base)
-		out_indices.append(base + 2)
-		out_indices.append(base + 1)
+		if vertex_valid[i0] == 0 or vertex_valid[i1] == 0 or vertex_valid[i2] == 0:
+			continue
+		var orig_fn := (vertices[i2] - vertices[i0]).cross(vertices[i1] - vertices[i0])
+		var new_p0 := inset_pos[i0]
+		var new_p1 := inset_pos[i1]
+		var new_p2 := inset_pos[i2]
+		var new_fn := (new_p2 - new_p0).cross(new_p1 - new_p0)
+		# Skip triangles that inverted or collapsed under insetting.
+		if new_fn.length_squared() < 1e-12 or new_fn.dot(orig_fn) <= 0.0:
+			continue
+		for corner in [i0, i1, i2]:
+			var mapped := remap[corner]
+			if mapped < 0:
+				mapped = out_vertices.size()
+				remap[corner] = mapped
+				var point := inset_pos[corner]
+				out_vertices.append(point)
+				out_normals.append(inset_norm[corner])
+				out_uvs.append(
+					Vector2(0.5, 0.5)
+					+ Vector2(point.x + point.z * 0.37, point.y + point.z * 0.61) / safe_scale
+				)
+				for slot in bones_per_vertex:
+					out_bones.append(bones[corner * bones_per_vertex + slot])
+					out_weights.append(weights[corner * bones_per_vertex + slot])
+			out_indices.append(mapped)
+
 	if out_indices.is_empty():
 		return []
 	var out: Array = []
@@ -480,7 +714,6 @@ func _inward_shell(
 	out[Mesh.ARRAY_BONES] = out_bones
 	out[Mesh.ARRAY_WEIGHTS] = out_weights
 	out[Mesh.ARRAY_INDEX] = out_indices
-	# The lining's bind point is the inset vertex, not the outer shirt vertex.
 	out[Mesh.ARRAY_CUSTOM0] = _bind_custom(out_vertices)
 	return out
 
@@ -517,34 +750,62 @@ func _pose_delta_for_cap(bone_idx: int) -> Transform3D:
 	return _bone_pose_delta(bone_idx, {})
 
 
-## Bind position of the shirt vertex nearest `world_point`. One bone's pose
-## delta places the search; the returned point is the vertex's own CUSTOM0, so
-## the ellipsoid is centered on the cloth instead of inside the ribcage.
-func nearest_surface_bind(bone_idx: int, world_point: Vector3) -> Vector3:
-	var fallback: Vector3 = bind_wound(bone_idx, world_point, Vector3.FORWARD)["center"]
-	var mesh_instance := _dummy.mesh_instance
-	if mesh_instance == null or mesh_instance.mesh == null:
-		return fallback
+## Bind position and outward normal of the character surface vertex nearest
+## `world_point`, looked up from the cached per-bone sample buckets with zero
+## `surface_get_arrays()` calls during combat.
+func snap_surface_wound(bone_idx: int, world_point: Vector3, world_normal: Vector3) -> Dictionary:
+	var base := bind_wound(bone_idx, world_point, world_normal)
+	if not _surface_cache_ready:
+		rebuild_surface_cache()
+	var skeleton := _dummy.skeleton
+	if skeleton == null or bone_idx < 0:
+		return base
 	var delta := _bone_pose_delta(bone_idx, {})
-	var skeleton: Skeleton3D = _dummy.skeleton
-	var best := fallback
-	var best_dist := 999.0
-	for surface in mesh_instance.mesh.get_surface_count():
-		var arrays := mesh_instance.mesh.surface_get_arrays(surface)
-		var custom: Variant = arrays[Mesh.ARRAY_CUSTOM0]
-		if not custom is PackedFloat32Array:
+	var best_pos: Vector3 = base["center"]
+	var best_norm: Vector3 = base["forward"]
+	var best_world: Vector3 = world_point
+	var best_dist2 := 999.0
+	var candidates: Array[int] = [bone_idx]
+	var parent_idx := skeleton.get_bone_parent(bone_idx)
+	if parent_idx >= 0:
+		candidates.append(parent_idx)
+	for child_idx in skeleton.get_bone_children(bone_idx):
+		candidates.append(child_idx)
+	var skel_xform := skeleton.global_transform
+	for cand_bone in candidates:
+		if not _surface_bind_samples.has(cand_bone):
 			continue
-		var packed := custom as PackedFloat32Array
-		var count := packed.size() / 4
-		var step := maxi(1, count / 500)
-		for i in range(0, count, step):
-			var bind := Vector3(packed[i * 4], packed[i * 4 + 1], packed[i * 4 + 2])
-			var world: Vector3 = skeleton.global_transform * (delta * bind)
-			var dist := world.distance_to(world_point)
-			if dist < best_dist:
-				best_dist = dist
-				best = bind
-	return best
+		var pts: PackedVector3Array = _surface_bind_samples[cand_bone]
+		var nms: PackedVector3Array = _surface_bind_normals[cand_bone]
+		var cand_delta := _bone_pose_delta(cand_bone, {}) if cand_bone != bone_idx else delta
+		var to_world := skel_xform * cand_delta
+		for i in pts.size():
+			var w := to_world * pts[i]
+			var d2 := w.distance_squared_to(world_point)
+			if d2 < best_dist2:
+				best_dist2 = d2
+				best_pos = pts[i]
+				best_world = w
+				if i < nms.size():
+					best_norm = nms[i]
+	# Blend snapped surface normal with bullet-hit normal so grazing hits still
+	# orient cleanly onto the skin shell without going edge-on.
+	var hit_forward: Vector3 = base["forward"]
+	var blended := (best_norm * 0.65 + hit_forward * 0.35)
+	if blended.length_squared() < 0.0001:
+		blended = hit_forward
+	return {
+		"center": best_pos,
+		"forward": blended.normalized(),
+		"world_pos": best_world,
+		"snapped": best_dist2 < 998.0,
+	}
+
+
+## Bind position of the shirt vertex nearest `world_point`. Uses the cached
+## per-bone surface table so hit resolution avoids GPU array readbacks.
+func nearest_surface_bind(bone_idx: int, world_point: Vector3) -> Vector3:
+	return snap_surface_wound(bone_idx, world_point, Vector3.FORWARD)["center"]
 
 
 ## World position of a bind point skinned by one bone. Matches the search in
@@ -643,7 +904,14 @@ func _drop_runaway_triangles(mesh: ArrayMesh, max_edge: float) -> ArrayMesh:
 			kept.append(source[i + 2])
 		if kept.size() != source.size():
 			arrays[Mesh.ARRAY_INDEX] = kept
-		cleaned.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var vcount := (verts as PackedVector3Array).size()
+		var bpv := 4
+		var b_val: Variant = arrays[Mesh.ARRAY_BONES]
+		if b_val is PackedInt32Array and vcount > 0:
+			bpv = maxi(1, (b_val as PackedInt32Array).size() / vcount)
+		cleaned.add_surface_from_arrays(
+			Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, _surface_flags(arrays, bpv)
+		)
 		cleaned.surface_set_material(
 			cleaned.get_surface_count() - 1, mesh.surface_get_material(surface)
 		)

@@ -247,7 +247,7 @@ func refresh_hitbox(hitbox: GoreHitbox) -> void:
 			return
 		var shape_node := hitbox.get_child(shape_index) as CollisionShape3D
 		shape_index += 1
-		if shape_node == null or shape_node.shape == null:
+		if shape_node == null or shape_node.shape == null or shape_node.disabled:
 			continue
 		var capsule := shape_node.shape as CapsuleShape3D
 		if capsule != null:

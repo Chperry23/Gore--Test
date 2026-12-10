@@ -38,6 +38,12 @@ var _lungs: Dictionary
 var _rib: Dictionary
 var _vertebra: Dictionary
 var _organs: Array[Dictionary] = []
+var _ribcage: Dictionary = {}
+var _spine_column: Dictionary = {}
+var _viscera: Dictionary = {}
+var _cranium: Dictionary = {}
+var _bone_stub: Dictionary = {}
+var _limb_shafts: Dictionary = {}
 
 
 func _init() -> void:
@@ -121,6 +127,270 @@ func build_rib() -> Dictionary:
 
 func build_vertebra() -> Dictionary:
 	return _vertebra
+
+
+## Articulated 5-pair ivory ribcage with central sternum for deep torso cavities.
+func build_ribcage() -> Dictionary:
+	if not _ribcage.is_empty():
+		return _ribcage
+	var vertices := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var pairs := 5
+	var segs := 10
+	var sides := 5
+	for p in pairs:
+		var t_pair := float(p) / float(pairs - 1)
+		var y := lerpf(0.085, -0.075, t_pair)
+		var rx := lerpf(0.082, 0.098, sin(t_pair * PI * 0.8 + 0.35))
+		var rz := lerpf(0.068, 0.082, sin(t_pair * PI * 0.75 + 0.3))
+		for side_sign in [-1.0, 1.0]:
+			var base := vertices.size()
+			for i in segs + 1:
+				var u := float(i) / float(segs)
+				var ang := lerpf(0.18, PI - 0.14, u)
+				var center := Vector3(sin(ang) * rx * side_sign, y - u * 0.018, cos(ang) * rz)
+				var outward := Vector3(sin(ang) * side_sign, 0.0, cos(ang)).normalized()
+				var up_dir := Vector3.UP
+				var r_rib := lerpf(0.0085, 0.0055, absf(u - 0.5) * 1.4)
+				for j in sides:
+					var a := TAU * float(j) / float(sides)
+					vertices.append(center + outward * cos(a) * r_rib * 0.65 + up_dir * sin(a) * r_rib)
+					uvs.append(Vector2(u, float(j) / float(sides)))
+			for i in segs:
+				for j in sides:
+					var a := base + i * sides + j
+					var b := base + i * sides + (j + 1) % sides
+					var c := base + (i + 1) * sides + j
+					var d := base + (i + 1) * sides + (j + 1) % sides
+					if side_sign > 0.0:
+						indices.append_array([a, b, c, b, d, c])
+					else:
+						indices.append_array([a, c, b, b, c, d])
+	# Central sternum plate connecting the front ribs.
+	_append_tapered_cylinder(vertices, uvs, indices, Vector3(0.0, 0.085, 0.074), Vector3(0.0, -0.045, 0.080), 0.018, 0.011, 6, 4)
+	var normals := _compute_vertex_normals(vertices, indices)
+	_ribcage = {"mesh": _mesh_from_arrays(vertices, normals, uvs, indices), "points": vertices}
+	return _ribcage
+
+
+## Segmented dorsal spine column seated inside the torso behind ribs/organs.
+func build_spine_column() -> Dictionary:
+	if not _spine_column.is_empty():
+		return _spine_column
+	var vertices := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	for i in 7:
+		var y := lerpf(-0.11, 0.11, float(i) / 6.0)
+		_append_tapered_cylinder(
+			vertices, uvs, indices,
+			Vector3(0.0, y - 0.014, -0.055),
+			Vector3(0.0, y + 0.014, -0.055),
+			0.022, 0.020, 7, 2
+		)
+	var normals := _compute_vertex_normals(vertices, indices)
+	_spine_column = {"mesh": _mesh_from_arrays(vertices, normals, uvs, indices), "points": vertices}
+	return _spine_column
+
+
+## Coiled abdominal viscera bundle for lower torso cavities.
+func build_viscera_coils() -> Dictionary:
+	if not _viscera.is_empty():
+		return _viscera
+	var vertices := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var steps := 36
+	var sides := 6
+	var base := vertices.size()
+	for i in steps + 1:
+		var t := float(i) / float(steps)
+		var theta := t * TAU * 2.6
+		var center := Vector3(
+			sin(theta) * (0.048 + 0.014 * cos(theta * 0.5)),
+			lerpf(-0.055, 0.045, t) + sin(theta * 2.0) * 0.012,
+			cos(theta) * 0.036 + 0.024
+		)
+		var next_t := minf(1.0, t + 0.02)
+		var next_theta := next_t * TAU * 2.6
+		var next_c := Vector3(
+			sin(next_theta) * (0.048 + 0.014 * cos(next_theta * 0.5)),
+			lerpf(-0.055, 0.045, next_t) + sin(next_theta * 2.0) * 0.012,
+			cos(next_theta) * 0.036 + 0.024
+		)
+		var tangent := (next_c - center).normalized()
+		if tangent.length_squared() < 0.0001:
+			tangent = Vector3.RIGHT
+		var up_hint := Vector3.UP if absf(tangent.dot(Vector3.UP)) < 0.9 else Vector3.FORWARD
+		var side_v := tangent.cross(up_hint).normalized()
+		var up_v := tangent.cross(side_v).normalized()
+		var radius := 0.017 + 0.004 * sin(t * 23.0)
+		for j in sides:
+			var a := TAU * float(j) / float(sides)
+			vertices.append(center + side_v * cos(a) * radius + up_v * sin(a) * radius)
+			uvs.append(Vector2(t * 4.0, float(j) / float(sides)))
+	for i in steps:
+		for j in sides:
+			var a := base + i * sides + j
+			var b := base + i * sides + (j + 1) % sides
+			var c := base + (i + 1) * sides + j
+			var d := base + (i + 1) * sides + (j + 1) % sides
+			indices.append_array([a, b, c, b, d, c])
+	var normals := _compute_vertex_normals(vertices, indices)
+	_viscera = {"mesh": _mesh_from_arrays(vertices, normals, uvs, indices), "points": vertices}
+	return _viscera
+
+
+## Inner cranial skull dome revealed beneath deep head wounds.
+func build_cranium_dome() -> Dictionary:
+	if not _cranium.is_empty():
+		return _cranium
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.078
+	sphere.height = 0.165
+	sphere.radial_segments = 12
+	sphere.rings = 8
+	var arrays := sphere.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	for i in vertices.size():
+		var p := vertices[i]
+		p.z *= 1.08
+		p.x *= 0.88
+		if p.y < -0.02:
+			p.x *= 0.82
+		vertices[i] = p
+	var normals := _compute_vertex_normals(vertices, indices)
+	_cranium = {"mesh": _mesh_from_arrays(vertices, normals, uvs, indices), "points": vertices}
+	return _cranium
+
+
+## Anatomical limb bone shaft (single humerus/femur or paired radius/ulna or
+## tibia/fibula) aligned along +Y from 0.0 to `length`.
+func build_limb_bone_shaft(length: float, radius: float, paired: bool = false) -> Dictionary:
+	var key := "%d_%d_%d" % [int(round(length * 1000.0)), int(round(radius * 1000.0)), 1 if paired else 0]
+	if _limb_shafts.has(key):
+		return _limb_shafts[key]
+	var vertices := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var safe_len := maxf(length, 0.06)
+	var safe_r := maxf(radius, 0.006)
+	if paired:
+		var spread := safe_r * 1.15
+		_append_bone_shaft(vertices, uvs, indices, Vector3(-spread, 0.0, 0.0), safe_len, safe_r * 0.85)
+		_append_bone_shaft(vertices, uvs, indices, Vector3(spread, 0.0, 0.004), safe_len * 0.96, safe_r * 0.72)
+	else:
+		_append_bone_shaft(vertices, uvs, indices, Vector3.ZERO, safe_len, safe_r)
+	var normals := _compute_vertex_normals(vertices, indices)
+	var built := {"mesh": _mesh_from_arrays(vertices, normals, uvs, indices), "points": vertices}
+	_limb_shafts[key] = built
+	return built
+
+
+## Splintered protruding bone end aligned along +Y (length 1.0, radius 1.0) so
+## stumps and detached limb cut faces scale it to each joint's radius.
+func build_broken_bone_stub() -> Dictionary:
+	if not _bone_stub.is_empty():
+		return _bone_stub
+	var vertices := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var sides := 8
+	var rings := 4
+	for r in rings + 1:
+		var t := float(r) / float(rings)
+		for j in sides:
+			var a := TAU * float(j) / float(sides)
+			var jagged := (0.18 * sin(a * 3.0 + 1.1) + 0.10 * cos(a * 5.0)) * t
+			var rad := lerpf(1.05, 0.72, t) * (1.0 + 0.08 * sin(a * 2.0))
+			vertices.append(Vector3(cos(a) * rad, t + jagged, sin(a) * rad))
+			uvs.append(Vector2(float(j) / float(sides), t))
+	for r in rings:
+		for j in sides:
+			var a := r * sides + j
+			var b := r * sides + (j + 1) % sides
+			var c := (r + 1) * sides + j
+			var d := (r + 1) * sides + (j + 1) % sides
+			indices.append_array([a, b, c, b, d, c])
+	# Recessed dark marrow end cap at top.
+	var tip_center := vertices.size()
+	vertices.append(Vector3(0.0, 0.82, 0.0))
+	uvs.append(Vector2(0.5, 0.5))
+	var top_ring := rings * sides
+	for j in sides:
+		indices.append_array([top_ring + j, top_ring + (j + 1) % sides, tip_center])
+	var normals := _compute_vertex_normals(vertices, indices)
+	_bone_stub = {"mesh": _mesh_from_arrays(vertices, normals, uvs, indices), "points": vertices}
+	return _bone_stub
+
+
+func _append_bone_shaft(
+	vertices: PackedVector3Array,
+	uvs: PackedVector2Array,
+	indices: PackedInt32Array,
+	offset: Vector3,
+	length: float,
+	radius: float
+) -> void:
+	var rings := 6
+	var sides := 7
+	var base := vertices.size()
+	for r in rings + 1:
+		var t := float(r) / float(rings)
+		# Flare ends slightly like anatomical epiphyses/condyles.
+		var end_flare := 1.0 + 0.52 * pow(absf(t - 0.5) * 2.0, 2.4)
+		var bend := sin(t * PI) * radius * 0.35
+		for j in sides:
+			var a := TAU * float(j) / float(sides)
+			var rad := radius * end_flare * (1.0 + 0.08 * cos(a * 2.0))
+			vertices.append(offset + Vector3(cos(a) * rad + bend, t * length, sin(a) * rad))
+			uvs.append(Vector2(float(j) / float(sides), t))
+	for r in rings:
+		for j in sides:
+			var a := base + r * sides + j
+			var b := base + r * sides + (j + 1) % sides
+			var c := base + (r + 1) * sides + j
+			var d := base + (r + 1) * sides + (j + 1) % sides
+			indices.append_array([a, b, c, b, d, c])
+
+
+func _append_tapered_cylinder(
+	vertices: PackedVector3Array,
+	uvs: PackedVector2Array,
+	indices: PackedInt32Array,
+	from_pt: Vector3,
+	to_pt: Vector3,
+	r_from: float,
+	r_to: float,
+	sides: int,
+	rings: int
+) -> void:
+	var axis := to_pt - from_pt
+	if axis.length_squared() < 0.000001:
+		return
+	var dir := axis.normalized()
+	var hint := Vector3.RIGHT if absf(dir.dot(Vector3.RIGHT)) < 0.9 else Vector3.FORWARD
+	var side_v := dir.cross(hint).normalized()
+	var up_v := side_v.cross(dir).normalized()
+	var base := vertices.size()
+	for r in rings + 1:
+		var t := float(r) / float(rings)
+		var center := from_pt.lerp(to_pt, t)
+		var rad := lerpf(r_from, r_to, t)
+		for j in sides:
+			var a := TAU * float(j) / float(sides)
+			vertices.append(center + side_v * cos(a) * rad + up_v * sin(a) * rad)
+			uvs.append(Vector2(float(j) / float(sides), t))
+	for r in rings:
+		for j in sides:
+			var a := base + r * sides + j
+			var b := base + r * sides + (j + 1) % sides
+			var c := base + (r + 1) * sides + j
+			var d := base + (r + 1) * sides + (j + 1) % sides
+			indices.append_array([a, b, c, b, d, c])
 
 
 ## A two-lobe lung mesh. The CC0 pack only supplied a heart and a leg-shaped
@@ -350,7 +620,8 @@ func _compute_vertex_normals(
 		var c := indices[i + 2]
 		if a >= vertices.size() or b >= vertices.size() or c >= vertices.size():
 			continue
-		var face := (vertices[b] - vertices[a]).cross(vertices[c] - vertices[a])
+		# Godot front-facing triangles use CW winding, so (c-a)x(b-a) points outward.
+		var face := (vertices[c] - vertices[a]).cross(vertices[b] - vertices[a])
 		normals[a] = normals[a] + face
 		normals[b] = normals[b] + face
 		normals[c] = normals[c] + face

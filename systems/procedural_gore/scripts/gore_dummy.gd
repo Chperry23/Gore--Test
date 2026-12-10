@@ -194,12 +194,22 @@ const WET_SKIN_CLEARCOAT_ROUGHNESS := 0.12
 ## shirt and trousers of this model are 1-2 cm outside the body, so 6 mm is
 ## inside them without crossing into the room.
 @export_range(0.001, 0.03, 0.001) var lining_inset_meters: float = 0.004
+## Multiplier over `region_health["head"]` required to blow/detach the head
+## completely. Crossing `region_health["head"]` kills & exposes the skull
+## without cleanly slicing the head off at the neck; catastrophic overkill
+## (2+ rifle headshots, shotgun blast, or grenade) decapitates.
+@export_range(1.0, 5.0, 0.1) var head_sever_multiplier: float = 2.4
+## Live diagnostic logging for every gore subsystem (suppressed in headless).
+@export var debug_gore_log: bool = true
 
 const PUSH_REFERENCE_IMPULSE := 7.0
 const PUSH_REFERENCE_DAMAGE := 38.0
 const PUSH_BUDGET_FLOOR := 0.25
 const PUSH_BUDGET_RECOVERY := 1.0
-const SEVER_LAUNCH_MULTIPLIER := 1.15
+## Grounded dismemberment launch: severed arms and legs shear off and drop
+## beside the body under gravity rather than rocketing across the room.
+const SEVER_LAUNCH_MULTIPLIER := 0.42
+const MAX_FIREARM_SEVER_SPEED := 2.35
 const BURST_LAUNCH_MULTIPLIER := 1.4
 ## A standing hit bends the chest or the struck shoulder and lets that bend
 ## fall back to the paused idle. A second hit inside the refresh window only
@@ -390,13 +400,25 @@ var _style_base_gravity := 0.9
 var _style_base_push := 3.0
 var _organs_seated := false
 var _seated_organs: Array = []
-## Bind-space shirt holes. Two is the cap. Reset zeroes the count.
+## Unified per-pixel layered wound ledger (up to 16 progressive wounds across
+## all body regions) and mirror list kept for diagnostics.
+var _wound_ledger := GoreWoundLedger.new()
+var _wound_rng := RandomNumberGenerator.new()
 var _wounds: Array[Dictionary] = []
+## Tracks distal elbow/knee sub-limb severs so the upper limb can still be
+## severed at the shoulder/hip on subsequent hits.
+var _partial_severed: Dictionary = {}
+var _region_debris_count: Dictionary = {}
+var _eviscerated_organs: Dictionary = {}
+var _debug_force_headless := false
+var _warmup_root: Node3D
+var _warmup_frames_left := 0
 
 func _ready() -> void:
 	_adopt_profile()
 	_cache_style_base()
 	_rng.randomize()
+	_wound_rng.randomize()
 	add_to_group(&"gore_dummy")
 	_geometry = GoreBodyGeometry.new(self)
 	_ragdoll_builder = GoreRagdollBuilder.new(self)
@@ -425,6 +447,11 @@ func _ready() -> void:
 		blood = GoreBlood.new()
 		blood.name = "Blood"
 		add_child(blood)
+	# Detached limbs, organs, chunks, and blood decals must live in world space
+	# rather than inheriting GoreDummy's walk/turn transform.
+	if debris_root != null:
+		debris_root.top_level = true
+		debris_root.global_transform = Transform3D.IDENTITY
 	# A Mixamo export splits the body by material and gives each piece its own
 	# bind, while every cut, lining, hitbox and gib here reads one mesh. Bake
 	# the pieces into one rest-space mesh under one skin *before* the bones are
@@ -479,6 +506,7 @@ func _ready() -> void:
 		profile.interior_fills if profile != null else [],
 		profile.stump_policy if profile != null else {}
 	)
+	_stump_geometry.set_anatomy_materials(_organ_material, _bone_material)
 	_blast = GoreBlastModel.new(
 		skeleton,
 		region_health,
@@ -492,6 +520,61 @@ func _ready() -> void:
 	_rebuild_generated_ragdoll()
 	_stump_geometry.add_interior_fill()
 	_stump_geometry.seat_organ_shell(_organ_material)
+	_geometry.rebuild_surface_cache()
+	_wound_ledger.apply_to_materials(mesh_instance, _lining_material)
+	if blood != null:
+		blood.debug_log = debug_gore_log
+	_start_shader_warmup()
+	_log_init_state()
+
+
+func _gore_log(tag: String, msg: String) -> void:
+	if not debug_gore_log:
+		return
+	if DisplayServer.get_name() == "headless" and not _debug_force_headless:
+		return
+	print("[GORE %s] %s" % [tag, msg])
+
+
+func _log_init_state() -> void:
+	if mesh_instance == null or mesh_instance.mesh == null:
+		_gore_log("INIT", "ERROR: mesh_instance or mesh is null")
+		return
+	var mesh := mesh_instance.mesh
+	var outer_count := 0
+	var lining_count := 0
+	var custom0_ok := 0
+	var surf_desc := PackedStringArray()
+	for s in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(s)
+		var is_lining := mat == _lining_material
+		if is_lining:
+			lining_count += 1
+		else:
+			outer_count += 1
+		var arrays := mesh.surface_get_arrays(s)
+		var vcount := (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() if arrays[Mesh.ARRAY_VERTEX] != null else 0
+		var c0 = arrays[Mesh.ARRAY_CUSTOM0]
+		var has_c0 := c0 is PackedFloat32Array and (c0 as PackedFloat32Array).size() >= vcount * 4 and vcount > 0
+		if has_c0:
+			custom0_ok += 1
+		surf_desc.append("s%d(%s,v=%d,c0=%s)" % [s, "lining" if is_lining else "outer", vcount, "OK" if has_c0 else "MISSING"])
+	_gore_log(
+		"INIT",
+		"surfaces=%d (outer=%d lining=%d custom0=%d/%d) cache_samples=%d style=%s head_lethal=%.0f head_sever=%.0f | %s"
+		% [
+			mesh.get_surface_count(),
+			outer_count,
+			lining_count,
+			custom0_ok,
+			mesh.get_surface_count(),
+			_geometry.surface_cache_sample_count() if _geometry != null else 0,
+			String(gore_style),
+			float(region_health.get("head", 60.0)),
+			float(region_health.get("head", 60.0)) * head_sever_multiplier,
+			" ".join(surf_desc),
+		]
+	)
 
 func get_total_health() -> float:
 	return _total_health
@@ -670,6 +753,7 @@ func force_gib_burst() -> void:
 
 func seed_run(run_seed: int) -> void:
 	_rng.seed = run_seed
+	_wound_rng.seed = run_seed + 3
 	if blood:
 		blood.seed_run(run_seed + 1)
 	if _gib_presentation:
@@ -701,6 +785,16 @@ func apply_shot(
 	if not region_health.has(String(region)):
 		region = &"torso"
 	if is_region_severed(region):
+		# Shots hitting an already-severed stump still splatter and jolt the
+		# retained stump instead of vanishing silently, without adding pools or
+		# altering health.
+		if not world_surface:
+			if blood:
+				blood.spawn_directional_puff(
+					hit_position, hit_normal, direction, maxf(damage, 12.0)
+				)
+			if _ragdoll_active:
+				_queue_stump_push(region, direction)
 		return {
 			"region": region,
 			"damage": 0.0,
@@ -714,68 +808,106 @@ func apply_shot(
 	var applied_damage: float = maxf(damage, 0.0) * multiplier
 	_region_damage[String(region)] = get_region_damage(region) + applied_damage
 	_total_health = maxf(0.0, _total_health - applied_damage)
-	# A torso that reaches its health drops the whole body. It is not a plane
-	# cut, and it is not `force_gib_burst`.
+	var region_limit := float(region_health.get(String(region), 100.0))
+	# Headshots kill cleanly at `region_health["head"]` and expose the skull
+	# without guillotine-slicing the head off. Complete decapitation requires
+	# catastrophic overkill (`region_health["head"] * head_sever_multiplier`).
+	# Torso reaches 0 cleanly without involuntary auto-burst.
+	var sever_threshold := (
+		region_limit * head_sever_multiplier
+		if region == &"head"
+		else region_limit
+	)
 	var should_sever: bool = (
 		region != &"torso"
-		and get_region_damage(region) >= float(region_health.get(String(region), 100.0))
+		and get_region_damage(region) >= sever_threshold
 	)
 	var was_ragdolled := _ragdoll_active
 	var severed: bool = false
+	var cut_plan := _resolve_sever_cut(region, bone_name)
 	if should_sever:
 		severed = _sever_region(
 			region,
 			hit_position,
 			hit_normal,
 			direction,
-			_launch_speed(SEVER_LAUNCH_MULTIPLIER, impulse)
+			minf(_launch_speed(SEVER_LAUNCH_MULTIPLIER, impulse), MAX_FIREARM_SEVER_SPEED),
+			false,
+			String(cut_plan["root_bone"]),
+			String(cut_plan["attachment_bone"]),
+			bool(cut_plan["partial"])
 		)
+	var head_lethal := region == &"head" and get_region_damage(&"head") >= float(region_health.get("head", 60.0))
+	if head_lethal:
+		_total_health = 0.0
 	var torso_limit := float(region_health.get("torso", 190.0))
 	var torso_crossed := get_region_damage(&"torso") >= torso_limit
 	if torso_crossed:
 		_total_health = 0.0
-		if gore_style == &"happy_wheels" and not _burst_in_progress:
+		if (lethal_torso_burst or gore_style == &"happy_wheels") and not _burst_in_progress:
 			_come_apart(direction)
 	var was_dead := _dead
-	var killing := _total_health <= 0.0 or (region == &"head" and severed)
+	var leg_severed := severed and (region == &"left_leg" or region == &"right_leg")
+	var killing := _total_health <= 0.0 or (region == &"head" and severed) or head_lethal
 	if not _dead and killing:
 		_dead = true
 	_settle.release_lock()
-	# A head sever or zero health drops the body. A wound and a living limb
-	# sever keep it standing. The capped limb is the cut.
+	# Lethal damage, headshots, or losing a leg drops the body immediately into
+	# ragdoll so a legless target never hovers in mid-air. Living arm severs
+	# and non-lethal wounds keep the target standing.
 	_flinch_direction = direction
 	_flinch_region = region
-	if killing:
+	if killing or leg_severed:
 		collapse()
 	else:
 		react_injured()
 	_apply_bullet_push(
 		region, bone_name, hit_position, direction, impulse, applied_damage, not was_ragdolled
 	)
-	# A body hit is a short directional puff plus the bone-space mark. A floor
-	# pool and the bleed window belong to a sever. A landing lays its own pool.
-	# A kill that does not cut the body drops it without a pool.
+	# Record a per-pixel progressive layered wound on ANY intact body region
+	# (arms, forearms, thighs, shins, torso, head) before blood FX so exit
+	# spray intensity scales cleanly with wound stage.
+	var wound_stage := 1
+	if not world_surface and not severed:
+		wound_stage = _record_progressive_wound(
+			region,
+			hit_position,
+			hit_normal,
+			bone_name,
+			applied_damage,
+			gore_style != &"tanky"
+		)
+	_gore_log(
+		"HIT",
+		"region=%s bone=%s raw=%.1f applied=%.1f reg_dmg=%.1f/%.1f (sever_at=%.1f) hp=%.1f stage=%d severed=%s partial=%s head_lethal=%s ragdoll=%s"
+		% [
+			String(region),
+			String(bone_name),
+			damage,
+			applied_damage,
+			get_region_damage(region),
+			region_limit,
+			sever_threshold,
+			_total_health,
+			wound_stage,
+			str(severed),
+			str(bool(cut_plan["partial"])),
+			str(head_lethal),
+			str(_ragdoll_active),
+		]
+	)
 	if blood:
 		if not severed:
-			blood.spawn_directional_puff(hit_position, hit_normal, direction, applied_damage)
+			blood.spawn_exit_spray(hit_position, hit_normal, direction, applied_damage, wound_stage)
 		if severed:
 			blood.start_bleeding(_bleed_anchor())
 			blood.spawn_pool_below(hit_position, true)
-			var stump_bone := StringName(
-				String(stump_attachment_bones.get(String(region), "Spine2"))
-			)
+			var stump_bone := StringName(String(cut_plan["attachment_bone"]))
 			blood.follow_stump_pulses(
 				Callable(self, "physical_bone_position").bind(stump_bone), direction
 			)
 		if world_surface:
 			blood.spawn_world_splat(hit_position, hit_normal, _rng.randf_range(0.3, 0.6), direction)
-	if not world_surface and region != &"head":
-		# Tanky opens the shell only. The seated organs stay hidden.
-		if gore_style == &"tanky":
-			if not severed:
-				_stamp_shirt_wound(hit_position, hit_normal, bone_name, false)
-		elif region == &"torso":
-			_stamp_shirt_wound(hit_position, hit_normal, bone_name)
 	if gore_style == &"tanky" and not world_surface and not severed:
 		_rip_outer_shell(region, hit_position, hit_normal, direction)
 		if blood:
@@ -783,24 +915,12 @@ func apply_shot(
 			if hit_normal.length_squared() > 0.000001:
 				bleed_normal = (hit_normal.normalized() * 0.45 + Vector3.UP * 0.75).normalized()
 			blood.spawn_impact(hit_position, bleed_normal, bleed_normal, 42.0, false, false)
-	if not world_surface and wound_enabled and blood:
-		var wound_bone := bone_name
-		if severed:
-			wound_bone = StringName(String(stump_attachment_bones.get(String(region), String(bone_name))))
-		blood.add_bullet_wound(
-			skeleton,
-			Callable(self, "_current_bone_pose"),
-			hit_position,
-			hit_normal,
-			region,
-			wound_bone,
-			wound_radius,
-			max_bullet_wounds
-		)
 	if gore_style == &"happy_wheels" and severed:
 		_spawn_happy_bits(hit_position, hit_normal, direction)
 	if not world_surface:
-		_spawn_progressive_debris(region, hit_position, hit_normal, direction, applied_damage)
+		_spawn_progressive_debris(
+			region, hit_position, hit_normal, direction, applied_damage, wound_stage, bone_name
+		)
 	if not was_dead:
 		hit_received.emit(
 			region, applied_damage, get_region_damage(region), _total_health, severed
@@ -831,40 +951,105 @@ func _note_region_hit(region: StringName) -> int:
 	return count
 
 
-## The first hit on a region is a wound. Later hits add meat, then bone, then
-## the torso's organs once that region is open. A first sever is the limb
-## alone: this never emits the old 4–7 chunk dump.
+## The first hit on a region is a wound. Later hits add wet meat, bone chips,
+## and — once the torso cavity is opened — eviscerate the actual seated ribs,
+## heart, viscera coils, lungs, and vertebra out onto the floor as independent
+## world-space physics gibs (never spawning identical leg femurs out of the chest).
 func _spawn_progressive_debris(
 	region: StringName,
 	hit_position: Vector3,
 	hit_normal: Vector3,
 	direction: Vector3,
-	applied_damage: float
+	_applied_damage: float,
+	wound_stage: int = 1,
+	hit_bone: StringName = &""
 ) -> void:
 	if _gib_presentation == null or gore_style == &"left4dead" or gore_style == &"tanky":
 		return
 	var hits := _note_region_hit(region)
 	if hits <= 1:
 		return
-	var limit := maxf(float(region_health.get(String(region), 100.0)), 1.0)
-	var open_before := clampf((get_region_damage(region) - applied_damage) / limit, 0.0, 1.0)
-	var open_now := clampf(get_region_damage(region) / limit, 0.0, 1.0)
+	var key := String(region)
+	var emitted := int(_region_debris_count.get(key, 0))
+	var max_spills := 8 if region == &"torso" else 3
+	if emitted >= max_spills:
+		return
+	_region_debris_count[key] = emitted + 1
 	var out_dir := direction
 	if hit_normal.length_squared() > 0.000001:
 		out_dir = hit_normal.normalized() * 0.75 + direction.normalized() * 0.35
 	if out_dir.length_squared() < 0.000001:
 		out_dir = Vector3.UP
 	out_dir = out_dir.normalized()
-	# Each later hit adds the next layer only. The pieces already out stay.
-	# Organs are the seated shell, not a chunk from this path.
+
+	if region == &"torso":
+		# Hit 2 matches the single-chunk torso progression (`blood-presentation`).
+		if hits == 2:
+			_gib_presentation.spawn_progressive_debris(
+				hit_position, out_dir, 2.0, 1, false, false
+			)
+			_gore_log("DEBRIS", "region=torso hit=2 emitted=%d/%d chunks=1" % [emitted + 1, max_spills])
+			return
+		# Hits 3+ spill real internal anatomy out of the open chest/abdomen cavity
+		# matching where the shot landed (upper chest vs lower abdomen).
+		var lower_belly := hit_bone == &"Hips" or hit_bone == &"Spine"
+		var organ_seq: Array[String] = ["Rib", "Heart", "Viscera", "Lungs", "Rib", "Vertebra", "Chunk"]
+		if lower_belly:
+			organ_seq = ["Viscera", "Rib", "Lungs", "Heart", "Rib", "Vertebra", "Chunk"]
+		var chosen := "Chunk"
+		for candidate in organ_seq:
+			if candidate == "Rib":
+				var ribs_out := int(_eviscerated_organs.get("Rib", 0))
+				var want_first_rib := (not lower_belly and emitted == 1) or (lower_belly and emitted == 2)
+				var want_second_rib := emitted >= 5
+				if (ribs_out == 0 and want_first_rib) or (ribs_out < 2 and want_second_rib):
+					chosen = "Rib"
+					break
+			elif candidate != "Chunk" and not _eviscerated_organs.has(candidate):
+				chosen = candidate
+				break
+		if chosen == "Rib":
+			_eviscerated_organs["Rib"] = int(_eviscerated_organs.get("Rib", 0)) + 1
+		elif chosen != "Chunk":
+			_eviscerated_organs[chosen] = true
+		var spawn_origin := hit_position + out_dir * 0.04
+		if _stump_geometry != null and (chosen == "Heart" or chosen == "Viscera" or chosen == "Lungs"):
+			var ev := _stump_geometry.eviscerate_organ_shell(chosen)
+			if bool(ev.get("found", false)):
+				spawn_origin = (ev["position"] as Vector3) + out_dir * 0.04
+		var gib := _gib_presentation.spawn_eviscerated_organ(
+			chosen, spawn_origin, out_dir, 1.05
+		)
+		# Pair rib/vertebra knocks with a wet meat chunk for fuller visual read.
+		if chosen == "Rib" or chosen == "Vertebra":
+			_gib_presentation.spawn_progressive_debris(
+				hit_position, out_dir, 1.15, 1, false, false
+			)
+		_gore_log(
+			"EVISCERATE",
+			"region=torso hit=%d stage=%d spilled=%s pos=(%.2f,%.2f,%.2f) top_level=%s"
+			% [
+				hits,
+				wound_stage,
+				chosen,
+				spawn_origin.x,
+				spawn_origin.y,
+				spawn_origin.z,
+				str(gib.top_level if gib != null else false),
+			]
+		)
+		return
+
+	# Arms, legs, and head: meat chunk + bone chip on hit 3 (or Stage 2+ head).
 	var chunks := 1
-	var expose_bone := hits == 3
-	var long_bone := false
-	if region == &"torso" and open_before >= 0.7:
-		long_bone = true
-		chunks = 0
+	var expose_bone := hits == 3 or (region == &"head" and wound_stage >= 2)
 	_gib_presentation.spawn_progressive_debris(
-		hit_position, out_dir, 2.0, chunks, expose_bone, long_bone
+		hit_position, out_dir, 2.0, chunks, expose_bone, false
+	)
+	_gore_log(
+		"DEBRIS",
+		"region=%s hit=%d emitted=%d/%d chunks=%d bone_chip=%s"
+		% [key, hits, emitted + 1, max_spills, chunks, str(expose_bone)]
 	)
 
 
@@ -1122,6 +1307,8 @@ func reset_dummy() -> void:
 		if child is GoreGib:
 			child.free()
 	if debris_root:
+		debris_root.top_level = true
+		debris_root.global_transform = Transform3D.IDENTITY
 		for child in debris_root.get_children():
 			child.free()
 	_burst_in_progress = false
@@ -1137,6 +1324,9 @@ func reset_dummy() -> void:
 	mesh_instance.mesh = _original_mesh
 	_region_damage.clear()
 	_severed.clear()
+	_partial_severed.clear()
+	_region_debris_count.clear()
+	_eviscerated_organs.clear()
 	_dead = false
 	_ragdoll_active = false
 	_settle.end_penetration()
@@ -1148,8 +1338,10 @@ func reset_dummy() -> void:
 	# a hollow torso the cut could see straight through.
 	_stump_geometry.add_interior_fill()
 	_stump_geometry.seat_organ_shell(_organ_material)
-	_wounds.clear()
-	_apply_wound_uniforms()
+	_wound_ledger.clear()
+	_wounds = _wound_ledger.wounds()
+	_wound_ledger.apply_to_materials(mesh_instance, _lining_material)
+	_geometry.rebuild_surface_cache()
 	dummy_reset.emit()
 
 func pose_seated(drop: float) -> void:
@@ -1213,39 +1405,42 @@ func _build_shared_resources() -> void:
 	_lining_material = ShaderMaterial.new()
 	_lining_material.shader = GorePaths.SHADER_INNER_TISSUE
 	_lining_material.set_shader_parameter(
-		"tissue_color", Color(blood_color.r * 1.8, blood_color.g * 1.15, blood_color.b * 1.15, 1.0).lerp(lining_tint, 0.20)
+		"tissue_color", Color(blood_color.r * 1.45, blood_color.g * 0.70, blood_color.b * 0.65, 1.0).lerp(lining_tint, 0.14)
 	)
-	_lining_material.set_shader_parameter("fat_color", Color(0.68, 0.42, 0.24, 1.0))
-	_lining_material.set_shader_parameter("clot_color", Color(0.20, 0.008, 0.006, 1.0))
-	_lining_material.set_shader_parameter("grime", 0.20)
-	_lining_material.set_shader_parameter("wetness", 0.65)
+	_lining_material.set_shader_parameter("fat_color", Color(0.46, 0.22, 0.14, 1.0))
+	_lining_material.set_shader_parameter("clot_color", Color(0.14, 0.006, 0.005, 1.0))
+	_lining_material.set_shader_parameter("grime", 0.22)
+	_lining_material.set_shader_parameter("wetness", 0.72)
 	_lining_material.set_shader_parameter("wet_boost", 1.0)
+	_lining_material.set_shader_parameter("is_lining", true)
+	_lining_material.set_shader_parameter("wound_count", 0)
+	_lining_material.set_shader_parameter("wound_data_tex", _wound_ledger.texture())
 	_meat_material = ShaderMaterial.new()
 	_meat_material.shader = GorePaths.SHADER_MEAT_CROSS_SECTION
 	_meat_material.set_shader_parameter(
-		"muscle_color", Color(blood_color.r * 2.0, blood_color.g * 1.35, blood_color.b * 1.35, 1.0)
+		"muscle_color", Color(blood_color.r * 1.55, blood_color.g * 0.85, blood_color.b * 0.80, 1.0)
 	)
-	_meat_material.set_shader_parameter("fat_color", Color(0.56, 0.28, 0.14, 1.0))
+	_meat_material.set_shader_parameter("fat_color", Color(0.42, 0.19, 0.12, 1.0))
 	_meat_material.set_shader_parameter("wetness", gib_cut_wetness)
 	_meat_material.set_shader_parameter("wet_boost", 1.0)
 
 	_inner_tissue_material = ShaderMaterial.new()
 	_inner_tissue_material.shader = GorePaths.SHADER_INNER_TISSUE
 	_inner_tissue_material.set_shader_parameter(
-		"tissue_color", Color(blood_color.r * 1.9, blood_color.g * 1.28, blood_color.b * 1.28, 1.0)
+		"tissue_color", Color(blood_color.r * 1.45, blood_color.g * 0.80, blood_color.b * 0.75, 1.0)
 	)
-	_inner_tissue_material.set_shader_parameter("fat_color", Color(0.64, 0.34, 0.19, 1.0))
-	_inner_tissue_material.set_shader_parameter("clot_color", Color(0.13, 0.004, 0.004, 1.0))
-	_inner_tissue_material.set_shader_parameter("grime", 0.24)
+	_inner_tissue_material.set_shader_parameter("fat_color", Color(0.44, 0.20, 0.13, 1.0))
+	_inner_tissue_material.set_shader_parameter("clot_color", Color(0.11, 0.004, 0.004, 1.0))
+	_inner_tissue_material.set_shader_parameter("grime", 0.26)
 	_inner_tissue_material.set_shader_parameter("wetness", gib_wetness)
 	_inner_tissue_material.set_shader_parameter("wet_boost", 1.0)
 
 	_chunk_material = ShaderMaterial.new()
 	_chunk_material.shader = GorePaths.SHADER_MEAT_CROSS_SECTION
 	_chunk_material.set_shader_parameter(
-		"muscle_color", Color(blood_color.r * 2.35, blood_color.g * 1.78, blood_color.b * 1.78, 1.0)
+		"muscle_color", Color(blood_color.r * 1.65, blood_color.g * 0.90, blood_color.b * 0.85, 1.0)
 	)
-	_chunk_material.set_shader_parameter("fat_color", Color(0.50, 0.23, 0.12, 1.0))
+	_chunk_material.set_shader_parameter("fat_color", Color(0.40, 0.18, 0.11, 1.0))
 	_chunk_material.set_shader_parameter("bone_amount", 0.0)
 	_chunk_material.set_shader_parameter("grime", 0.22)
 	_chunk_material.set_shader_parameter("wetness", gib_cut_wetness)
@@ -1326,9 +1521,11 @@ func make_wet_surface_material(source: Material) -> Material:
 		var wet_shader := (source as ShaderMaterial).duplicate() as ShaderMaterial
 		if wet_shader.shader != null:
 			for uniform in wet_shader.shader.get_shader_uniform_list():
-				if String(uniform.get("name", "")) == "roughness":
+				var uname := String(uniform.get("name", ""))
+				if uname == "roughness":
 					wet_shader.set_shader_parameter("roughness", WET_SKIN_ROUGHNESS)
-					break
+				elif uname == "wound_count":
+					wet_shader.set_shader_parameter("wound_count", 0)
 		return wet_shader
 	if source is StandardMaterial3D:
 		var wet := (source as StandardMaterial3D).duplicate() as StandardMaterial3D
@@ -1365,31 +1562,27 @@ func set_gib_wet_look(dry: bool) -> void:
 func _apply_skin_material() -> void:
 	if mesh_instance == null or mesh_instance.mesh == null:
 		return
+	var garment_shader := GorePaths.SHADER_GARMENT_INSIDE
 	for surface in mesh_instance.mesh.get_surface_count():
 		var source := mesh_instance.mesh.surface_get_material(surface) as StandardMaterial3D
 		if source == null:
 			continue
+		var inside := ShaderMaterial.new()
+		inside.shader = garment_shader
+		inside.set_shader_parameter("wound_count", 0)
+		inside.set_shader_parameter("wound_data_tex", _wound_ledger.texture())
 		if source.albedo_texture != null:
-			var inside := ShaderMaterial.new()
-			inside.shader = preload("res://systems/procedural_gore/shaders/garment_inside.gdshader")
+			inside.set_shader_parameter("use_albedo_tex", true)
 			inside.set_shader_parameter("albedo_tex", source.albedo_texture)
 			inside.set_shader_parameter("albedo_tint", source.albedo_color)
 			inside.set_shader_parameter("roughness", source.roughness)
 			inside.set_shader_parameter("emission_energy", 0.05)
-			mesh_instance.mesh.surface_set_material(surface, inside)
-			continue
-		var tuned := source.duplicate() as StandardMaterial3D
-		if tuned.albedo_texture == null:
-			tuned.albedo_color = Color(0.66, 0.52, 0.46, 1.0)
-			tuned.roughness = 0.72
-			tuned.metallic_specular = 0.30
-			tuned.emission_enabled = true
-			tuned.emission = Color(0.06, 0.045, 0.04)
 		else:
-			tuned.emission_enabled = true
-			tuned.emission = Color(0.05, 0.055, 0.065)
-		tuned.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mesh_instance.mesh.surface_set_material(surface, tuned)
+			inside.set_shader_parameter("use_albedo_tex", false)
+			inside.set_shader_parameter("albedo_tint", Color(0.66, 0.52, 0.46, 1.0))
+			inside.set_shader_parameter("roughness", 0.72)
+			inside.set_shader_parameter("emission_energy", 0.06)
+		mesh_instance.mesh.surface_set_material(surface, inside)
 
 func _rebuild_generated_ragdoll() -> void:
 	_pose.normalize_bone_names()
@@ -1656,7 +1849,7 @@ func _launch_speed(multiplier: float, impulse: float = PUSH_REFERENCE_IMPULSE) -
 
 ## The speed a severed limb and a freed elbow or knee are allowed to leave at.
 func sever_launch_speed() -> float:
-	return minf(_launch_speed(SEVER_LAUNCH_MULTIPLIER), max_push_speed)
+	return minf(_launch_speed(SEVER_LAUNCH_MULTIPLIER), minf(max_push_speed, MAX_FIREARM_SEVER_SPEED))
 
 
 func _chain_hinge_bone(region: StringName) -> String:
@@ -1740,7 +1933,6 @@ func _garment_shell_material() -> ShaderMaterial:
 		return null
 	var copy := fallback.duplicate() as ShaderMaterial
 	copy.set_shader_parameter("wound_count", 0)
-	copy.set_shader_parameter("spray_count", 0)
 	_shell_cloth_material = copy
 	return copy
 
@@ -1755,127 +1947,163 @@ func _bare_skin_material() -> Material:
 	return null
 
 
-## One torso hit, one ellipsoid, in bind space. Past two, the hit stays a
-## sphere mark and does not open another hole. `seat_organs` shows the
-## interior cores; a shell-only opening leaves them hidden.
-func _stamp_shirt_wound(
+## Decides whether a limb sever should happen at the elbow/knee sub-joint
+## (when the forearm/hand or shin/foot took the hit) or at the full proximal
+## shoulder/hip/neck joint.
+func _resolve_sever_cut(region: StringName, bone_name: StringName) -> Dictionary:
+	var region_key := String(region)
+	var default_root := String(sever_root_bones.get(region_key, ""))
+	var default_attach := String(stump_attachment_bones.get(region_key, "Spine2"))
+	if not _partial_severed.has(region_key):
+		var bone := String(bone_name)
+		if region == &"left_arm" and (bone == "LeftForeArm" or bone == "LeftHand"):
+			return {"root_bone": "LeftForeArm", "attachment_bone": "LeftArm", "partial": true}
+		if region == &"right_arm" and (bone == "RightForeArm" or bone == "RightHand"):
+			return {"root_bone": "RightForeArm", "attachment_bone": "RightArm", "partial": true}
+		if region == &"left_leg" and (bone == "LeftLeg" or bone == "LeftFoot"):
+			return {"root_bone": "LeftLeg", "attachment_bone": "LeftUpLeg", "partial": true}
+		if region == &"right_leg" and (bone == "RightLeg" or bone == "RightFoot"):
+			return {"root_bone": "RightLeg", "attachment_bone": "RightUpLeg", "partial": true}
+	return {"root_bone": default_root, "attachment_bone": default_attach, "partial": false}
+
+
+## Snaps a bullet impact onto the cached bind-space surface mesh, clusters &
+## escalates the progressive 3-stage wound in `_wound_ledger`, updates shader
+## uniforms across garment & subcutaneous lining, and lazily reveals per-region
+## anatomical bones/ribcage/organs once a wound reaches Stage 2+.
+func _record_progressive_wound(
+	region: StringName,
 	hit_position: Vector3,
 	hit_normal: Vector3,
 	bone_name: StringName,
-	seat_organs: bool = true
-) -> void:
-	if _stump_geometry == null:
-		return
-	if seat_organs:
-		_stump_geometry.hide_core_for_bone("Spine2")
-	# Current keeps two holes. A tanky spray keeps a set of shell bites and
-	# does not seat the organs in any of them.
-	var cap := 2
-	if not seat_organs:
-		cap = 16
-	if _wounds.size() >= cap:
-		if seat_organs:
-			_stump_geometry.reveal_organs_at(hit_position, hit_normal)
-		return
-	var bone := String(bone_name)
-	if bone == "":
-		bone = "Spine2"
-	var bone_idx := skeleton.find_bone(bone)
+	applied_damage: float,
+	allow_deep_anatomy: bool
+) -> int:
+	if _geometry == null or skeleton == null:
+		return 1
+	var target_bone := String(bone_name)
+	if target_bone == "":
+		target_bone = String(sever_root_bones.get(String(region), "Spine2"))
+	var bone_idx := skeleton.find_bone(target_bone)
 	if bone_idx < 0:
-		bone_idx = skeleton.find_bone("Spine2")
+		target_bone = "Spine2"
+		bone_idx = skeleton.find_bone(target_bone)
 	if bone_idx < 0:
-		return
-	var bound: Dictionary = _geometry.bind_wound(bone_idx, hit_position, hit_normal)
-	bound["center"] = _geometry.nearest_surface_bind(bone_idx, hit_position)
-	if not seat_organs and _shell_bite_near(bound["center"]):
-		return
-	if seat_organs:
-		_stump_geometry.reveal_organs_at(
-			_geometry.surface_world(bone_idx, bound["center"]), hit_normal
+		return 1
+	var snapped := _geometry.snap_surface_wound(bone_idx, hit_position, hit_normal)
+	var bind_center: Vector3 = snapped.get("center", Vector3.ZERO)
+	var bind_forward: Vector3 = snapped.get("forward", Vector3.FORWARD)
+	var snapped_world: Vector3 = snapped.get("world_pos", hit_position)
+	var snap_dist := hit_position.distance_to(snapped_world)
+	var pose := _current_bone_pose(bone_idx)
+	var local_hit := skeleton.global_transform.affine_inverse() * snapped_world
+	var local_offset := pose.affine_inverse() * local_hit
+	var recorded := _wound_ledger.record_hit(
+		bone_idx,
+		region,
+		bind_center,
+		bind_forward,
+		local_offset,
+		applied_damage,
+		_wound_rng
+	)
+	if not allow_deep_anatomy:
+		# Tanky opt-in style keeps openings shell-only without piercing the
+		# subcutaneous muscle lining or revealing interior organs.
+		var slot := int(recorded.get("slot", -1))
+		if slot >= 0 and slot < _wound_ledger.wounds().size():
+			_wound_ledger.wounds()[slot]["inner_ratio"] = 0.0
+			_wound_ledger.wounds()[slot]["stage"] = 1
+			_wound_ledger._rewrite_all()
+	_wounds = _wound_ledger.wounds()
+	_wound_ledger.apply_to_materials(mesh_instance, _lining_material)
+	var stage := int(recorded.get("stage", 1))
+	var revealed_names: Array[String] = []
+	if allow_deep_anatomy and stage >= 2 and _stump_geometry != null:
+		_stump_geometry.reveal_region_anatomy(
+			region, StringName(target_bone), snapped_world, hit_normal
 		)
-	var forward: Vector3 = bound["forward"]
-	var side := forward.cross(Vector3.UP)
-	if side.length_squared() < 0.0001:
-		side = forward.cross(Vector3.RIGHT)
-	side = side.normalized()
-	var up := side.cross(forward).normalized()
-	_wounds.append({
-		"center": bound["center"],
-		"side": side,
-		"up": up,
-		"forward": forward,
-	})
-	_apply_wound_uniforms()
+		revealed_names = _stump_geometry.revealed_names_for_region(region)
+	_gore_log(
+		"WOUND",
+		"slot=%d/%d region=%s bone=%s stage=%d->%d merged=%s r=%.3f inner=%.2f snapped=%s bind=(%.3f,%.3f,%.3f) snap_dist=%.3fm"
+		% [
+			int(recorded.get("slot", -1)),
+			_wound_ledger.count(),
+			String(region),
+			target_bone,
+			int(recorded.get("previous_stage", 0)),
+			stage,
+			str(bool(recorded.get("merged", false))),
+			float(recorded.get("outer_radius", 0.0)),
+			float(recorded.get("inner_ratio", 0.0)),
+			str(bool(snapped.get("snapped", false))),
+			bind_center.x,
+			bind_center.y,
+			bind_center.z,
+			snap_dist,
+		]
+	)
+	if not revealed_names.is_empty():
+		_gore_log("ANATOMY", "region=%s revealed=[%s]" % [String(region), ", ".join(revealed_names)])
+	return stage
 
 
-## A second round on the same tear does not spend another bite slot.
-func _shell_bite_near(center: Vector3) -> bool:
-	for wound in _wounds:
-		var existing: Vector3 = wound["center"]
-		if existing.distance_to(center) < 0.035:
-			return true
-	return false
-
-
-func _apply_wound_uniforms() -> void:
-	if mesh_instance == null:
+## Pre-compiles every gore & blood shader pipeline during the first 2 rendered
+## frames using tiny off-screen quads, eliminating the ~150-230 ms first-shot /
+## first-sever GPU pipeline hitch without leaving nodes in headless runs.
+func _start_shader_warmup() -> void:
+	if DisplayServer.get_name() == "headless":
 		return
-	var garment_radii := Vector3(0.058, 0.064, 0.030)
-	var lining_radii := garment_radii * 0.72
-	var garment: Shader = preload("res://systems/procedural_gore/shaders/garment_inside.gdshader")
-	var mats: Array[ShaderMaterial] = []
-	if _lining_material != null:
-		mats.append(_lining_material)
-	if mesh_instance.mesh != null:
-		for surface in mesh_instance.mesh.get_surface_count():
-			var mat := mesh_instance.mesh.surface_get_material(surface) as ShaderMaterial
-			if mat != null and mat.shader == garment:
-				mats.append(mat)
-	var shell_only := gore_style == &"tanky"
-	var bite_radii := Vector3(0.042, 0.048, 0.024)
-	for mat in mats:
-		var lining := mat == _lining_material
-		var radii := lining_radii if lining else garment_radii
-		# Tanky bites stay on the shirt. The lining stays closed, so each tear
-		# shows the red under-layer instead of a window through the body.
-		var shown := 0 if shell_only else _wounds.size()
-		mat.set_shader_parameter("wound_count", shown)
-		for i in 2:
-			var center := Vector3.ZERO
-			var side := Vector3(1.0, 0.0, 0.0)
-			var up := Vector3(0.0, 1.0, 0.0)
-			var forward := Vector3(0.0, 0.0, 1.0)
-			if i < shown:
-				var wound: Dictionary = _wounds[i]
-				center = wound["center"]
-				side = wound["side"]
-				up = wound["up"]
-				forward = wound["forward"]
-			var prefix := "wound%d_" % i
-			mat.set_shader_parameter(prefix + "center", center)
-			mat.set_shader_parameter(prefix + "side", side / radii.x)
-			mat.set_shader_parameter(prefix + "up", up / radii.y)
-			mat.set_shader_parameter(prefix + "forward", forward / radii.z)
-		if lining:
-			continue
-		var bites := _wounds.size() if shell_only else 0
-		mat.set_shader_parameter("spray_count", bites)
-		for i in 16:
-			var center := Vector3(0.0, -20.0, 0.0)
-			var side := Vector3(1.0, 0.0, 0.0)
-			var up := Vector3(0.0, 1.0, 0.0)
-			var forward := Vector3(0.0, 0.0, 1.0)
-			if i < bites:
-				var wound: Dictionary = _wounds[i]
-				center = wound["center"]
-				side = wound["side"]
-				up = wound["up"]
-				forward = wound["forward"]
-			var bite := "bite%d_" % i
-			mat.set_shader_parameter(bite + "center", center)
-			mat.set_shader_parameter(bite + "side", side / bite_radii.x)
-			mat.set_shader_parameter(bite + "up", up / bite_radii.y)
-			mat.set_shader_parameter(bite + "forward", forward / bite_radii.z)
+	if _warmup_root != null and is_instance_valid(_warmup_root):
+		_warmup_root.queue_free()
+	var mats: Array[Material] = []
+	for mat in [
+		_lining_material,
+		_meat_material,
+		_inner_tissue_material,
+		_chunk_material,
+		_gib_overlay_material,
+		_bone_material,
+		_organ_material,
+	]:
+		if mat != null:
+			mats.append(mat)
+	if mesh_instance != null and mesh_instance.mesh != null and mesh_instance.mesh.get_surface_count() > 0:
+		var skin_mat := mesh_instance.mesh.surface_get_material(0)
+		if skin_mat != null:
+			mats.append(skin_mat)
+	if blood != null:
+		if blood.shared_decal_material() != null:
+			mats.append(blood.shared_decal_material())
+		for pmat in blood.shared_particle_materials():
+			mats.append(pmat)
+	if mats.is_empty():
+		return
+	_warmup_root = Node3D.new()
+	_warmup_root.name = "ShaderWarmup"
+	add_child(_warmup_root)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.01, 0.01)
+	for i in mats.size():
+		var mi := MeshInstance3D.new()
+		mi.mesh = quad
+		mi.material_override = mats[i]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(float(i) * 0.02, -4.0, 0.0)
+		mi.extra_cull_margin = 16384.0
+		_warmup_root.add_child(mi)
+	_warmup_frames_left = 2
+
+
+func _tick_shader_warmup() -> void:
+	if _warmup_frames_left <= 0:
+		return
+	_warmup_frames_left -= 1
+	if _warmup_frames_left == 0 and _warmup_root != null and is_instance_valid(_warmup_root):
+		_warmup_root.queue_free()
+		_warmup_root = null
+
 
 func _sever_region(
 	region: StringName,
@@ -1883,23 +2111,24 @@ func _sever_region(
 	hit_normal: Vector3,
 	direction: Vector3,
 	launch_speed: float,
-	with_secondary: bool = false
+	with_secondary: bool = false,
+	root_override: String = "",
+	attachment_override: String = "",
+	partial_cut: bool = false
 ) -> bool:
-	var root_name := String(sever_root_bones.get(String(region), ""))
+	var root_name := (
+		root_override
+		if root_override != ""
+		else String(sever_root_bones.get(String(region), ""))
+	)
 	var root_idx := skeleton.find_bone(root_name)
 	if root_idx < 0:
 		return false
+	var sever_t0 := Time.get_ticks_usec()
 	var bone_set := _collect_bone_subtree(root_idx)
 	var fallback_idx := skeleton.get_bone_parent(root_idx)
-	# The splitter needs the sever plane before it can cut; the dish then reuses
-	# that same plane, so the cap and the mesh edge are one opening.
-	# A limb leaves whole: its joint plane slices across the torso, so a
-	# positional cut would take a diagonal slab of the body with the arm or
-	# leg. The head and the torso keep the plane; on a head cut a surface
-	# more than 0.12 m below the cut goes by whole-triangle ownership, while a
-	# collar wholly above that line can still ride the head (open close-up).
 	var ownership := region != &"head" and region != &"torso"
-	var plane := _stump_geometry.cut_frame(region, root_idx)
+	var plane := _stump_geometry.cut_frame(region, root_idx, attachment_override)
 	var cap_radius_limit := HEAD_GIB_CAP_RADIUS if region == &"head" else 0.0
 	var extracted := _geometry.extract(
 		bone_set, _meat_material, fallback_idx, _inner_tissue_material, plane,
@@ -1907,41 +2136,43 @@ func _sever_region(
 	)
 	if extracted.is_empty():
 		return false
-	_severed[String(region)] = true
-	# A piece can take the sockets of the parts that already left with it: the
-	# chest carries the neck and shoulder openings, so those covers move out
-	# with it instead of staying at the pose the chest had.
+	if partial_cut:
+		_partial_severed[String(region)] = root_name
+		# Partial elbow/knee cut removes the distal segment and resets excess
+		# damage so follow-up shots to the upper arm/thigh can still sever at
+		# the shoulder/hip.
+		var region_limit := float(region_health.get(String(region), 70.0))
+		_region_damage[String(region)] = region_limit * 0.45
+	else:
+		_severed[String(region)] = true
 	_stump_geometry.drop_stumps_in_bone_set(bone_set)
 	if region == &"torso":
-		# The torso's own sever is the gib burst: the whole upper body leaves,
-		# so a follow-up burst of the head and limbs would read nothing.
 		_burst_triggered = true
-	# The splitter's plane loops are the real opening the cut left. Feed them to
-	# the dish so a head cut is sized from the neck hole instead of the 5 cm
-	# Neck collider, and hide the meat cores the opening looks down at.
 	var stump_loops: Array = extracted.get("cut_loops", [])
 	if stump_loops.is_empty():
 		stump_loops = extracted.get("body_fallback_loops", [])
-	var cut_frame := _stump_geometry.retained_cut_frame(region, root_idx, stump_loops, plane)
+	var cut_frame := _stump_geometry.retained_cut_frame(
+		region, root_idx, stump_loops, plane, attachment_override
+	)
+	# `extract()` already filters the pre-built subcutaneous lining directly via
+	# `GoreMeshSplitter.filter_lining_surface()` — no 48k-vertex reline spike!
 	var body_mesh := extracted["body_mesh"] as ArrayMesh
-	# The lining is rebuilt from the mesh the cut kept: it is the inner surface
-	# of the body that is still there, so an opening shows solid meat under
-	# the skin instead of a sheet of red kept from before the cut.
-	var relined := _geometry.append_lining(body_mesh, _lining_material, lining_inset_meters)
-	if relined != null:
-		body_mesh = relined
 	mesh_instance.mesh = body_mesh
-	_stump_geometry.clip_interior_fill(cut_frame)
+	_wound_ledger.remove_bone_set(bone_set)
+	_wounds = _wound_ledger.wounds()
+	_wound_ledger.apply_to_materials(mesh_instance, _lining_material)
+	_geometry.rebuild_surface_cache()
+	_stump_geometry.clip_interior_fill(cut_frame, region)
 	var gib_mesh: ArrayMesh = extracted["gib_mesh"]
 	if gib_mesh.get_surface_count() > 0:
 		var details := {
-			"mass": float(mass_by_region.get(String(region), 4.0)),
+			"mass": float(mass_by_region.get(String(region), 4.0)) * (0.48 if partial_cut else 1.0),
 			"center_of_mass": extracted.get("center_of_mass", Vector3.ZERO),
 			"has_measure": bool(extracted.get("has_measure", false)),
 			"collision_points": extracted.get("collision_points", PackedVector3Array()),
 			"region": String(region),
 		}
-		var hinge_name := _chain_hinge_bone(region)
+		var hinge_name := "" if partial_cut else _chain_hinge_bone(region)
 		if hinge_name != "":
 			var hinge_idx := skeleton.find_bone(hinge_name)
 			if hinge_idx >= 0:
@@ -1985,12 +2216,37 @@ func _sever_region(
 	var use_skinned_cap := (
 		body_cap_mesh != null and bool(_stump_geometry.stump_policy(region).get("skinned_cap", true))
 	)
+	var attach_name := (
+		attachment_override
+		if attachment_override != ""
+		else String(stump_attachment_bones.get(String(region), ""))
+	)
 	if use_skinned_cap:
-		_stump_geometry.add_skinned_body_cap(body_cap_mesh, region)
+		_stump_geometry.add_skinned_body_cap(body_cap_mesh, region, attach_name)
 	if not use_skinned_cap or not stump_loops.is_empty():
-		_stump_geometry.add_stump(region, root_idx, stump_loops, cut_frame)
+		_stump_geometry.add_stump(region, root_idx, stump_loops, cut_frame, attachment_override)
+	var sever_ms := float(Time.get_ticks_usec() - sever_t0) / 1000.0
+	_gore_log(
+		"SEVER",
+		"region=%s root=%s attach=%s partial=%s loops=%d skinned_cap=%s launch=%.2fm/s body_surfs=%d time=%.2fms"
+		% [
+			String(region),
+			root_name,
+			attachment_override if attachment_override != "" else String(stump_attachment_bones.get(String(region), "")),
+			str(partial_cut),
+			stump_loops.size(),
+			str(use_skinned_cap),
+			launch_speed,
+			body_mesh.get_surface_count(),
+			sever_ms,
+		]
+	)
 	if blood and wound_enabled:
-		var attachment_bone := String(stump_attachment_bones.get(String(region), ""))
+		var attachment_bone := (
+			attachment_override
+			if attachment_override != ""
+			else String(stump_attachment_bones.get(String(region), ""))
+		)
 		var torso_segment := torso_segment()
 		var torso_bone := String(torso_segment[1])
 		var torso_idx := skeleton.find_bone(torso_bone)
@@ -2024,8 +2280,6 @@ func _sever_region(
 	_free_severed_physical_bones(bone_set)
 	var cut_velocity := direction * 1.7
 	if blood:
-		# The capped limb is the sever. A short socket puff marks the cut
-		# without a blood cloud; the shot lays the one floor pool.
 		blood.spawn_cut_puff(hit_position, hit_normal, cut_velocity.normalized())
 	limb_severed.emit(region)
 	return true
@@ -2043,6 +2297,15 @@ func _collect_bone_subtree(root_idx: int) -> Dictionary:
 	return result
 
 func _free_severed_physical_bones(bone_set: Dictionary) -> void:
+	var severed_names := {}
+	for bone_idx in bone_set.keys():
+		var idx := int(bone_idx)
+		if idx >= 0 and idx < skeleton.get_bone_count():
+			severed_names[skeleton.get_bone_name(idx)] = true
+	var disabled_hitbox := 0
+	if _hitbox != null and is_instance_valid(_hitbox):
+		disabled_hitbox = _hitbox.disable_bones(severed_names)
+	var freed_phys := 0
 	for bone_name in _physical_bones.keys():
 		var bone_idx := skeleton.find_bone(bone_name)
 		if bone_idx < 0 or not bone_set.has(bone_idx):
@@ -2059,19 +2322,33 @@ func _free_severed_physical_bones(bone_set: Dictionary) -> void:
 		if is_instance_valid(physical_bone):
 			physical_bone.free()
 		_physical_bones.erase(bone_name)
+		freed_phys += 1
+	_gore_log(
+		"DETACH",
+		"freed_ragdoll_bones=%d disabled_hitbox_capsules=%d debris_top_level=%s"
+		% [
+			freed_phys,
+			disabled_hitbox,
+			str(debris_root.top_level if debris_root != null else true),
+		]
+	)
 
 func _process(delta: float) -> void:
-	_stump_geometry.sync_organ_shell()
+	_tick_shader_warmup()
 	if _push_budget < 1.0:
 		_push_budget = minf(1.0, _push_budget + delta * PUSH_BUDGET_RECOVERY)
 	if _ragdoll_active:
 		_pose.sync_visual_skeleton()
-		_stump_geometry.sync_interior_fill()
 	elif _hitbox != null:
 		# A walking target no longer stands in its rest pose; refreshing the
 		# capsules from the animated pose is what makes a shot land on the
 		# body the player sees instead of on where it stood.
 		_ragdoll_builder.refresh_hitbox(_hitbox)
+	# Sync solid cavity backing cores & anatomical organs AFTER skeleton pose
+	# updates on EVERY frame (both standing/walking and ragdoll) so internal
+	# anatomy never lags behind or stays frozen at spawn.
+	_stump_geometry.sync_interior_fill()
+	_stump_geometry.sync_organ_shell()
 	if _injured_left > 0.0 and not _ragdoll_active:
 		_injured_left -= delta
 		if _injured_left <= 0.0:
@@ -2080,6 +2357,10 @@ func _process(delta: float) -> void:
 		else:
 			_apply_flinch(clampf(_injured_left / FLINCH_SECONDS, 0.0, 1.0))
 			call_deferred("_hold_flinch")
+	if blood != null and not _wound_ledger.wounds().is_empty():
+		_wound_ledger.tick_drips(
+			delta, skeleton, Callable(self, "_current_bone_pose"), blood, _rng
+		)
 
 func _bleed_anchor() -> Node3D:
 	var hips: GoreBone = _physical_bones.get(_root_bone_name())

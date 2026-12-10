@@ -28,3 +28,18 @@ func get_bone_for_shape(shape_index: int) -> StringName:
 	if shape_index < 0 or shape_index >= _shape_bones.size():
 		return &""
 	return _shape_bones[shape_index]
+
+
+## Disables standing hitbox capsules whose bones were severed so bullets cannot
+## strike phantom limbs on a standing target after detachment.
+func disable_bones(bone_names: Dictionary) -> int:
+	var disabled_count := 0
+	var count := mini(get_child_count(), _shape_bones.size())
+	for i in count:
+		if not bone_names.has(String(_shape_bones[i])):
+			continue
+		var shape_node := get_child(i) as CollisionShape3D
+		if shape_node != null and not shape_node.disabled:
+			shape_node.disabled = true
+			disabled_count += 1
+	return disabled_count

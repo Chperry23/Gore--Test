@@ -87,6 +87,20 @@ func _unhandled_input(event: InputEvent) -> void:
 			_take_from_rack()
 		elif key_event.keycode == KEY_V:
 			_cycle_gore_style()
+		elif key_event.keycode == KEY_L:
+			_toggle_gore_logging()
+
+
+func _toggle_gore_logging() -> void:
+	if dummy == null:
+		return
+	dummy.debug_gore_log = not dummy.debug_gore_log
+	if dummy.blood != null:
+		dummy.blood.debug_log = dummy.debug_gore_log
+	var state := "ON" if dummy.debug_gore_log else "OFF"
+	print("[GORE ROOM] diagnostic logging -> %s" % state)
+	if status_label:
+		status_label.text = "GORE LOGS %s\nLMB fire  ·  L toggle logs  ·  R reset" % state
 
 
 ## The room-level G action. The keyboard handler and the `gburst` harness both

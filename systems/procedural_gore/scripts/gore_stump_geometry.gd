@@ -26,11 +26,15 @@ var _chunk_builder: GoreGibBuilder = null
 var _stumps: Array[Node3D] = []
 var _body_caps: Array[MeshInstance3D] = []
 var _interior_cores: Array[Dictionary] = []
-## Heart, lungs and ribs. Hidden until a torso hit, hidden again on a burst.
-## They are meshes on the bone pose, not launched gibs.
+## Lazy per-region anatomical assemblies (ribs, spine, heart, lungs, viscera,
+## limb bone shafts, cranium). Instantiated and shown only when a region takes
+## deep Stage 2+ damage or opens via a sever.
 var _organ_shells: Array[Dictionary] = []
 var _organ_material: Material
+var _bone_material: Material
+var _cavity_material: StandardMaterial3D
 var _organs_placed := false
+var _revealed_regions: Dictionary = {}
 ## Cap and interior policy supplied by the profile. Empty keeps the shipped
 ## Mixamo values, so a scene without a profile is unchanged.
 var _interior_fill_specs: Array = []
@@ -81,8 +85,8 @@ func clear() -> void:
 	_free_organ_shells()
 
 
-func add_skinned_body_cap(cap_mesh: ArrayMesh, region: StringName) -> void:
-	_add_skinned_body_cap(cap_mesh, region)
+func add_skinned_body_cap(cap_mesh: ArrayMesh, region: StringName, attachment_bone: String = "") -> void:
+	_add_skinned_body_cap(cap_mesh, region, attachment_bone)
 
 
 func add_interior_fill() -> void:
@@ -93,40 +97,153 @@ func sync_interior_fill() -> void:
 	_sync_interior_fill()
 
 
-func seat_organ_shell(organ_material: Material) -> void:
+func set_anatomy_materials(organ_material: Material, bone_material: Material) -> void:
 	_organ_material = organ_material
+	_bone_material = bone_material
+
+
+func seat_organ_shell(organ_material: Material, bone_material: Material = null) -> void:
+	_organ_material = organ_material
+	if bone_material != null:
+		_bone_material = bone_material
 	_free_organ_shells()
+
+
+## Reveals the anatomical bone/organ assembly for any body region (arms, legs,
+## torso, head). Built lazily on first deep wound so intact regions pay zero
+## draw calls.
+func reveal_region_anatomy(
+	region: StringName,
+	_bone_name: StringName = &"",
+	hit_position: Vector3 = Vector3.ZERO,
+	hit_normal: Vector3 = Vector3.ZERO
+) -> void:
 	if _skeleton == null:
 		return
-	if _chunk_builder == null:
-		_chunk_builder = GoreGibBuilder.new()
+	var key := String(region)
+	if not _revealed_regions.has(key):
+		_revealed_regions[key] = true
+		if _chunk_builder == null:
+			_chunk_builder = GoreGibBuilder.new()
+		match key:
+			"torso":
+				_build_torso_anatomy(hit_position, hit_normal)
+			"left_arm":
+				_build_limb_anatomy(key, "LeftArm", "LeftForeArm", "LeftHand", 0.014, 0.011)
+			"right_arm":
+				_build_limb_anatomy(key, "RightArm", "RightForeArm", "RightHand", 0.014, 0.011)
+			"left_leg":
+				_build_limb_anatomy(key, "LeftUpLeg", "LeftLeg", "LeftFoot", 0.021, 0.017)
+			"right_leg":
+				_build_limb_anatomy(key, "RightUpLeg", "RightLeg", "RightFoot", 0.021, 0.017)
+			"head":
+				_build_head_anatomy()
+	for entry in _organ_shells:
+		if String(entry.get("region", "")) == key and not bool(entry.get("dropped", false)):
+			entry["shown"] = true
+	sync_organ_shell()
+
+
+## Backwards-compatible torso reveal helper.
+func reveal_organs_at(hit_position: Vector3, hit_normal: Vector3) -> void:
+	reveal_region_anatomy(&"torso", &"Spine2", hit_position, hit_normal)
+
+
+func _build_torso_anatomy(_hit_position: Vector3, _hit_normal: Vector3) -> void:
+	# Keep solid dorsal cavity cores recessed behind the ribcage & organs so
+	# open chest/abdomen/back wounds NEVER reveal an empty see-through void.
+	recess_core_for_bone("Spine1", Vector3(0.76, 0.88, 0.58), Vector3(0.0, 0.0, -0.022))
+	recess_core_for_bone("Spine2", Vector3(0.76, 0.85, 0.58), Vector3(0.0, 0.0, -0.022))
+	var bone_mat: Material = _bone_material if _bone_material != null else _material
+	var organ_mat: Material = _organ_material if _organ_material != null else _material
+	var ribcage := _chunk_builder.build_ribcage()
+	var spine := _chunk_builder.build_spine_column()
 	var heart := _chunk_builder.build_heart()
 	var lungs := _chunk_builder.build_lungs()
-	var rib := _chunk_builder.build_rib()
-	_add_organ_shell("Heart", "Spine2", heart.get("mesh"), Vector3(0.55, 0.55, 0.55))
-	_add_organ_shell("Lungs", "Spine1", lungs.get("mesh"), Vector3(0.62, 0.42, 0.50))
-	_add_organ_shell("Ribs", "Spine1", rib.get("mesh"), Vector3(0.70, 0.70, 0.70))
-	_add_organ_shell("RibsLower", "Spine2", rib.get("mesh"), Vector3(0.55, 0.55, 0.55))
+	var viscera := _chunk_builder.build_viscera_coils()
+	_add_organ_shell("Ribcage", "Spine2", ribcage.get("mesh"), Vector3(0.86, 0.90, 0.80), Vector3(0.0, -0.015, 0.004), bone_mat, "torso")
+	_add_organ_shell("SpineColumn", "Spine1", spine.get("mesh"), Vector3(0.92, 0.92, 0.92), Vector3(0.0, 0.02, -0.008), bone_mat, "torso")
+	_add_organ_shell("Heart", "Spine2", heart.get("mesh"), Vector3(0.68, 0.68, 0.68), Vector3(-0.020, 0.012, 0.022), organ_mat, "torso")
+	_add_organ_shell("Lungs", "Spine2", lungs.get("mesh"), Vector3(0.84, 0.80, 0.72), Vector3(0.0, 0.020, 0.008), organ_mat, "torso")
+	_add_organ_shell("Viscera", "Spine", viscera.get("mesh"), Vector3(0.84, 0.82, 0.76), Vector3(0.0, 0.01, 0.010), organ_mat, "torso")
+	_organs_placed = true
 
 
-## First torso hit. The shells sit just inside the wound, in bone space, and
-## stay hidden again until the next reveal. A second wound does not move them.
-func reveal_organs_at(hit_position: Vector3, hit_normal: Vector3) -> void:
-	if _organ_shells.is_empty():
-		seat_organ_shell(_organ_material)
-	if not _organs_placed:
-		var inward := -hit_normal
-		if inward.length_squared() < 0.000001:
-			inward = Vector3.FORWARD
-		inward = inward.normalized()
-		_place_organ("Heart", hit_position + inward * 0.02)
-		_place_organ("Lungs", hit_position + inward * 0.04 + Vector3.UP * 0.015)
-		_place_organ("Ribs", hit_position + inward * 0.025 + Vector3.RIGHT * 0.03)
-		_place_organ("RibsLower", hit_position + inward * 0.03 + Vector3.LEFT * 0.025)
-		_organs_placed = true
+func _build_limb_anatomy(
+	region_key: String,
+	upper_bone: String,
+	lower_bone: String,
+	end_bone: String,
+	upper_radius: float,
+	lower_radius: float
+) -> void:
+	var bone_mat: Material = _bone_material if _bone_material != null else _material
+	var organ_mat: Material = _organ_material if _organ_material != null else _material
+	_add_segment_bone(region_key + "_UpperBone", upper_bone, lower_bone, upper_radius, false, bone_mat, region_key)
+	_add_segment_bone(region_key + "_LowerBone", lower_bone, end_bone, lower_radius, true, bone_mat, region_key)
+	# Deep red tendon/muscle core nestled right alongside the bone shaft.
+	_add_segment_bone(region_key + "_UpperTendon", upper_bone, lower_bone, upper_radius * 0.66, false, organ_mat, region_key, Vector3(upper_radius * 0.50, 0.0, 0.0))
+
+
+func _build_head_anatomy() -> void:
+	var bone_mat: Material = _bone_material if _bone_material != null else _material
+	var cranium := _chunk_builder.build_cranium_dome()
+	# Seated strictly inside Guard Head-bone local bounds (min -0.094..0.091 X,
+	# 0.020..0.255 Y, -0.084..0.143 Z) so the skull never pokes out of the nape
+	# or face when intact and only appears through open head wounds.
+	_add_organ_shell("Cranium", "Head", cranium.get("mesh"), Vector3(0.76, 0.78, 0.80), Vector3(0.0, 0.142, 0.024), bone_mat, "head")
+
+
+func revealed_names_for_region(region: StringName) -> Array[String]:
+	var out: Array[String] = []
+	var key := String(region)
 	for entry in _organ_shells:
-		entry["shown"] = true
-	sync_organ_shell()
+		if String(entry.get("region", "")) == key and bool(entry.get("shown", false)) and not bool(entry.get("dropped", false)):
+			out.append(String(entry.get("name", "")))
+	return out
+
+
+func _add_segment_bone(
+	shell_name: String,
+	from_bone: String,
+	to_bone: String,
+	radius: float,
+	paired: bool,
+	material: Material,
+	region_key: String,
+	lateral_offset: Vector3 = Vector3.ZERO
+) -> void:
+	var from_idx := _skeleton.find_bone(from_bone)
+	var to_idx := _skeleton.find_bone(to_bone)
+	if from_idx < 0 or to_idx < 0:
+		return
+	var a_world: Vector3 = _skeleton.global_transform * _current_pose.call(from_idx).origin
+	var b_world: Vector3 = _skeleton.global_transform * _current_pose.call(to_idx).origin
+	var seg_len := clampf(a_world.distance_to(b_world) * 0.86, 0.08, 0.45)
+	var built := _chunk_builder.build_limb_bone_shaft(seg_len, radius, paired)
+	var mesh: Mesh = built.get("mesh") as Mesh
+	if mesh == null:
+		return
+	var node := MeshInstance3D.new()
+	node.name = "Anatomy_" + shell_name
+	node.mesh = mesh
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.extra_cull_margin = 2.0
+	node.visible = false
+	_scene_root.add_child(node)
+	_organ_shells.append({
+		"name": shell_name,
+		"mesh": node,
+		"bone_idx": from_idx,
+		"child_idx": to_idx,
+		"size": Vector3.ONE,
+		"offset": lateral_offset,
+		"region": region_key,
+		"segment": true,
+		"shown": false,
+		"dropped": false,
+	})
 
 
 func hide_organ_shell() -> void:
@@ -152,26 +269,87 @@ func hide_core_for_bone(bone_name: String) -> void:
 			core.visible = false
 
 
-func sync_organ_shell() -> void:
+func recess_core_for_bone(bone_name: String, scale_mult: Vector3, local_offset: Vector3) -> void:
 	if _skeleton == null:
 		return
+	var bone_idx := _skeleton.find_bone(bone_name)
+	if bone_idx < 0:
+		return
+	for entry in _interior_cores:
+		if int(entry.get("bone_idx", -1)) != bone_idx:
+			continue
+		var base_size: Vector3 = entry.get("base_size", entry.get("size", Vector3(0.1, 0.1, 0.1)))
+		entry["size"] = Vector3(
+			base_size.x * scale_mult.x,
+			base_size.y * scale_mult.y,
+			base_size.z * scale_mult.z
+		)
+		entry["offset"] = local_offset
+	_sync_interior_fill()
+
+
+## Marks a seated cavity organ as eviscerated (hiding the static interior shell)
+## and returns its exact world position so GoreDummy can spawn the matching
+## independent physics GoreGib right where it sat inside the body.
+func eviscerate_organ_shell(organ_name: String) -> Dictionary:
+	for entry in _organ_shells:
+		if String(entry.get("name", "")) != organ_name:
+			continue
+		if bool(entry.get("dropped", false)):
+			return {"found": false}
+		var node: MeshInstance3D = entry.get("mesh")
+		var pos := Vector3.ZERO
+		if node != null and is_instance_valid(node):
+			pos = node.global_position
+			node.visible = false
+		entry["dropped"] = true
+		entry["shown"] = false
+		return {"found": true, "position": pos}
+	return {"found": false}
+
+
+func sync_organ_shell() -> void:
+	if _skeleton == null or _organ_shells.is_empty():
+		return
+	var skel_xform := _skeleton.global_transform
 	for entry in _organ_shells:
 		var node: MeshInstance3D = entry.get("mesh")
 		if node == null or not is_instance_valid(node):
 			continue
-		if not bool(entry.get("shown", false)):
+		if not bool(entry.get("shown", false)) or bool(entry.get("dropped", false)):
 			node.visible = false
 			continue
 		node.visible = true
-		var pose: Transform3D = _current_pose.call(int(entry["bone_idx"]))
-		var world: Transform3D = _skeleton.global_transform * pose
+		var bone_idx := int(entry["bone_idx"])
+		var pose: Transform3D = _current_pose.call(bone_idx)
+		var world: Transform3D = skel_xform * pose
+		if bool(entry.get("segment", false)):
+			var child_idx := int(entry.get("child_idx", -1))
+			var child_world: Vector3 = (skel_xform * _current_pose.call(child_idx)).origin
+			var seg := child_world - world.origin
+			if seg.length_squared() < 0.00001:
+				continue
+			var dir := seg.normalized()
+			var seg_basis := Basis(Quaternion(Vector3.UP, dir))
+			var offset: Vector3 = entry.get("offset", Vector3.ZERO)
+			var start_pt := world.origin + seg * 0.07 + seg_basis * offset
+			node.global_transform = Transform3D(seg_basis, start_pt)
+			continue
 		var basis: Basis = world.basis.orthonormalized()
 		var size: Vector3 = entry["size"]
 		var offset: Vector3 = entry.get("offset", Vector3.ZERO)
 		node.global_transform = Transform3D(basis.scaled(size), world.origin + basis * offset)
 
 
-func _add_organ_shell(shell_name: String, bone_name: String, mesh: Mesh, size: Vector3) -> void:
+func _add_organ_shell(
+	shell_name: String,
+	bone_name: String,
+	mesh: Mesh,
+	size: Vector3,
+	local_offset: Vector3 = Vector3.ZERO,
+	material: Material = null,
+	region_key: String = "torso"
+) -> void:
 	if mesh == null:
 		return
 	var bone_idx := _skeleton.find_bone(bone_name)
@@ -180,8 +358,9 @@ func _add_organ_shell(shell_name: String, bone_name: String, mesh: Mesh, size: V
 	var node := MeshInstance3D.new()
 	node.name = "OrganShell_" + shell_name
 	node.mesh = mesh
-	node.material_override = _organ_material if _organ_material != null else _material
+	node.material_override = material if material != null else (_organ_material if _organ_material != null else _material)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.extra_cull_margin = 2.0
 	node.visible = false
 	_scene_root.add_child(node)
 	_organ_shells.append({
@@ -189,19 +368,12 @@ func _add_organ_shell(shell_name: String, bone_name: String, mesh: Mesh, size: V
 		"mesh": node,
 		"bone_idx": bone_idx,
 		"size": size,
-		"offset": Vector3.ZERO,
+		"offset": local_offset,
+		"region": region_key,
+		"segment": false,
 		"shown": false,
+		"dropped": false,
 	})
-
-
-func _place_organ(shell_name: String, world_point: Vector3) -> void:
-	for entry in _organ_shells:
-		if String(entry.get("name", "")) != shell_name:
-			continue
-		var pose: Transform3D = _current_pose.call(int(entry["bone_idx"]))
-		var world: Transform3D = _skeleton.global_transform * pose
-		var basis: Basis = world.basis.orthonormalized()
-		entry["offset"] = basis.inverse() * (world_point - world.origin)
 
 
 func _free_organ_shells() -> void:
@@ -210,20 +382,27 @@ func _free_organ_shells() -> void:
 		if node != null and is_instance_valid(node):
 			node.free()
 	_organ_shells.clear()
+	_revealed_regions.clear()
 	_organs_placed = false
 
 
-func cut_frame(region: StringName, sever_root_idx: int) -> Dictionary:
-	return _cut_frame(region, sever_root_idx)
+func cut_frame(region: StringName, sever_root_idx: int, attachment_override: String = "") -> Dictionary:
+	return _cut_frame(region, sever_root_idx, attachment_override)
 
 
 func retained_cut_frame(
-	region: StringName, sever_root_idx: int, stump_loops: Array = [], plane: Dictionary = {}
+	region: StringName,
+	sever_root_idx: int,
+	stump_loops: Array = [],
+	plane: Dictionary = {},
+	attachment_override: String = ""
 ) -> Dictionary:
-	return _retained_cut_frame(region, sever_root_idx, stump_loops, plane)
+	return _retained_cut_frame(region, sever_root_idx, stump_loops, plane, attachment_override)
 
 
-func clip_interior_fill(frame: Dictionary) -> void:
+func clip_interior_fill(frame: Dictionary, region: StringName = &"") -> void:
+	if region != &"" and region != &"head" and region != &"torso":
+		return
 	_clip_interior_fill(frame)
 
 
@@ -231,8 +410,14 @@ func stump_policy(region: StringName) -> Dictionary:
 	return _stump_policy(region)
 
 
-func add_stump(region: StringName, sever_root_idx: int, stump_loops: Array = [], cut_frame: Dictionary = {}) -> void:
-	_add_stump(region, sever_root_idx, stump_loops, cut_frame)
+func add_stump(
+	region: StringName,
+	sever_root_idx: int,
+	stump_loops: Array = [],
+	cut_frame: Dictionary = {},
+	attachment_override: String = ""
+) -> void:
+	_add_stump(region, sever_root_idx, stump_loops, cut_frame, attachment_override)
 
 
 ## Drops the cut covers whose socket bone left with a larger piece: a torso
@@ -251,13 +436,31 @@ func drop_stumps_in_bone_set(bone_set: Dictionary) -> void:
 			continue
 		attachment.free()
 		_stumps.remove_at(i)
+	for i in range(_body_caps.size() - 1, -1, -1):
+		var cap := _body_caps[i]
+		if cap == null or not is_instance_valid(cap):
+			_body_caps.remove_at(i)
+			continue
+		var attach_name := String(cap.get_meta(&"attach_bone", ""))
+		if attach_name != "" and bone_set.has(_skeleton.find_bone(attach_name)):
+			cap.free()
+			_body_caps.remove_at(i)
+	for entry in _organ_shells:
+		var b_idx := int(entry.get("bone_idx", -1))
+		var c_idx := int(entry.get("child_idx", -1))
+		if bone_set.has(b_idx) or (c_idx >= 0 and bone_set.has(c_idx)):
+			entry["dropped"] = true
+			entry["shown"] = false
+			var node: MeshInstance3D = entry.get("mesh")
+			if node != null and is_instance_valid(node):
+				node.visible = false
 
 
 func retained_cap_radius(region: StringName, fallback: float) -> float:
 	return _retained_cap_radius(region, fallback)
 
 
-func _add_skinned_body_cap(cap_mesh: ArrayMesh, region: StringName) -> void:
+func _add_skinned_body_cap(cap_mesh: ArrayMesh, region: StringName, attachment_bone: String = "") -> void:
 	if _mesh_instance == null or _skeleton == null or _mesh_instance.skin == null:
 		return
 	var cap_instance := MeshInstance3D.new()
@@ -265,6 +468,9 @@ func _add_skinned_body_cap(cap_mesh: ArrayMesh, region: StringName) -> void:
 	cap_instance.mesh = cap_mesh
 	cap_instance.skin = _mesh_instance.skin
 	cap_instance.transform = _mesh_instance.transform
+	cap_instance.extra_cull_margin = 16384.0
+	if attachment_bone != "":
+		cap_instance.set_meta(&"attach_bone", attachment_bone)
 	_skeleton.add_child(cap_instance)
 	# The cap is a child of the same Skeleton3D as the retained body mesh, so
 	# its custom bind data uses the exact same skin and _skeleton update.
@@ -280,9 +486,9 @@ func _add_interior_fill() -> void:
 		if old_core != null and is_instance_valid(old_core):
 			old_core.queue_free()
 	_interior_cores.clear()
-	# Cores only block the hollow shell's far wall through a cut. The upper
-	# chest core stays below the neck rim: it fills both shoulder openings
-	# without poking through the neck cup.
+	# Solid meat cores back the hollow shell's far wall through cuts and open
+	# wounds (chest, abdomen, pelvis). The upper chest core stays below the neck
+	# rim so it fills shoulder openings without poking through the neck cup.
 	var specs := _interior_fill_specs
 	if specs.is_empty():
 		specs = [
@@ -292,6 +498,7 @@ func _add_interior_fill() -> void:
 				"offset": Vector3.ZERO,
 			},
 			{"bone": "Spine1", "size": Vector3(0.115, 0.140, 0.095)},
+			{"bone": "Spine", "size": Vector3(0.105, 0.090, 0.082)},
 			{"bone": "Hips", "size": Vector3(0.110, 0.090, 0.095)},
 		]
 	for spec in specs:
@@ -306,15 +513,33 @@ func _add_interior_fill() -> void:
 		sphere.radial_segments = 16
 		sphere.rings = 8
 		core.mesh = sphere
-		core.material_override = _material
+		core.material_override = _cavity_backing_material()
 		# The core is never the visible surface from outside the shirt; it only
-		# has to block the hollow shell's far wall through a cut.
+		# has to block the hollow shell's far wall through a cut or wound.
 		core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		core.extra_cull_margin = 2.0
 		_scene_root.add_child(core)
 		_interior_cores.append(
-			{"mesh": core, "bone_idx": bone_idx, "size": spec["size"]}
+			{
+				"mesh": core,
+				"bone_idx": bone_idx,
+				"size": spec["size"],
+				"base_size": spec["size"],
+				"offset": spec.get("offset", Vector3.ZERO),
+			}
 		)
 	_sync_interior_fill()
+
+
+func _cavity_backing_material() -> Material:
+	if _cavity_material == null:
+		_cavity_material = StandardMaterial3D.new()
+		_cavity_material.albedo_color = Color(0.11, 0.013, 0.011, 1.0)
+		_cavity_material.roughness = 0.64
+		_cavity_material.metallic = 0.0
+		_cavity_material.metallic_specular = 0.16
+		_cavity_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _cavity_material
 
 
 ## Keeps the meat cores seated on the chest, spine and pelvis. The shirt is
@@ -388,11 +613,18 @@ func _clip_interior_fill(frame: Dictionary) -> void:
 ## The sever plane the splitter cuts at: the root joint's origin with the
 ## parent-to-root axis as outward normal. This is geometry only; the opening
 ## radius and the cap policy come from the cut loops afterwards.
-func _cut_frame(region: StringName, sever_root_idx: int) -> Dictionary:
-	var attachment_bone := String(_attachment_bones.get(String(region), ""))
+func _cut_frame(region: StringName, sever_root_idx: int, attachment_override: String = "") -> Dictionary:
+	var attachment_bone := (
+		attachment_override
+		if attachment_override != ""
+		else String(_attachment_bones.get(String(region), ""))
+	)
 	var parent_idx := _skeleton.find_bone(attachment_bone)
 	if parent_idx < 0:
-		return {}
+		parent_idx = _skeleton.get_bone_parent(sever_root_idx)
+		if parent_idx < 0:
+			return {}
+		attachment_bone = String(_skeleton.get_bone_name(parent_idx))
 	var root_pose: Transform3D = _current_pose.call(sever_root_idx)
 	var parent_pose: Transform3D = _current_pose.call(parent_idx)
 	var axis_local: Vector3 = (root_pose.origin - parent_pose.origin)
@@ -411,12 +643,23 @@ func _cut_frame(region: StringName, sever_root_idx: int) -> Dictionary:
 
 
 func _retained_cut_frame(
-	region: StringName, sever_root_idx: int, stump_loops: Array = [], plane: Dictionary = {}
+	region: StringName,
+	sever_root_idx: int,
+	stump_loops: Array = [],
+	plane: Dictionary = {},
+	attachment_override: String = ""
 ) -> Dictionary:
-	var attachment_bone := String(_attachment_bones.get(String(region), ""))
+	var attachment_bone := (
+		attachment_override
+		if attachment_override != ""
+		else String(_attachment_bones.get(String(region), ""))
+	)
 	var parent_idx := _skeleton.find_bone(attachment_bone)
 	if parent_idx < 0:
-		return {}
+		parent_idx = _skeleton.get_bone_parent(sever_root_idx)
+		if parent_idx < 0:
+			return {}
+		attachment_bone = String(_skeleton.get_bone_name(parent_idx))
 	var root_pose: Transform3D = _current_pose.call(sever_root_idx)
 	var parent_pose: Transform3D = _current_pose.call(parent_idx)
 	var axis_local: Vector3 = (root_pose.origin - parent_pose.origin).normalized()
@@ -589,10 +832,9 @@ func _add_base_meat(
 			continue
 		var angle := TAU * float(i) / 3.0 + 0.55 * GoreStumpBuilder.wobble_unit(i * 3.7 + 1.0)
 		var direction := tangent * cos(angle) + bitangent * sin(angle)
-		# The chunks are the plug over the opening: at 0.80–1.00 of the
-		# opening's radius, three of them cover it and the red lining sheet
-		# behind it is hidden by solid meat.
-		var wanted := radius_world * (0.80 + 0.10 * float(i))
+		# Seat compact meat chunks strictly inside the recessed bowl so they
+		# add organic wet depth without bulging outside the sleeve/trouser hem.
+		var wanted := radius_world * (0.36 + 0.06 * float(i))
 		var chunk_scale := wanted / longest / skeleton_scale
 		var tumble := Basis.from_euler(
 			Vector3(
@@ -606,11 +848,12 @@ func _add_base_meat(
 		chunk.mesh = chunk_mesh
 		chunk.material_override = _material
 		chunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		chunk.extra_cull_margin = 2.0
 		chunk.transform = Transform3D(
 			tumble.scaled(Vector3.ONE * chunk_scale),
 			center
-			+ direction * (radius_world * 0.35)
-			+ normal * (radius_world * 0.10)
+			+ direction * (radius_world * 0.16)
+			- normal * (radius_world * 0.12)
 		)
 		attachment.add_child(chunk)
 
@@ -619,17 +862,21 @@ func _add_stump(
 	region: StringName,
 	sever_root_idx: int,
 	stump_loops: Array = [],
-	cut_frame: Dictionary = {}
+	cut_frame: Dictionary = {},
+	attachment_override: String = ""
 ) -> void:
 	var frame := cut_frame
 	if frame.is_empty():
-		frame = _retained_cut_frame(region, sever_root_idx, stump_loops)
+		frame = _retained_cut_frame(region, sever_root_idx, stump_loops, {}, attachment_override)
 	if frame.is_empty():
 		return
 	var attachment := BoneAttachment3D.new()
 	attachment.name = "Stump_" + String(region)
 	attachment.bone_name = String(frame["attachment_bone"])
 	_skeleton.add_child(attachment)
+	var parent_idx := int(frame.get("parent_idx", -1))
+	if parent_idx >= 0:
+		attachment.transform = _current_pose.call(parent_idx)
 	# BoneAttachment3D overwrites its transform with the bone pose on every
 	# _skeleton update when override_pose is false. Keep it at that pose and let
 	# build_fitted_bowl bake the cut offset into its local vertices.
@@ -650,6 +897,7 @@ func _add_stump(
 	# Keep the fallback cover on the same BoneAttachment3D as the skinned cap.
 	if stump == null:
 		return
+	stump.extra_cull_margin = 2.0
 	if stump.get_parent() == null:
 		attachment.add_child(stump)
 	# The arm dish alone cannot reach the shirt's armhole, which sits outboard
@@ -662,10 +910,54 @@ func _add_stump(
 	# the opening rather than solid meat (see `_add_base_meat`).
 	if String(region).ends_with("_arm") or String(region).ends_with("_leg"):
 		_add_base_meat(attachment, center, axis, radius)
+	if _bone_material != null and (
+		String(region).ends_with("_arm")
+		or String(region).ends_with("_leg")
+		or region == &"head"
+	):
+		_add_protruding_bone_stub(attachment, center, axis, radius, region)
 	# One bowl per cut: the neck's flesh bowl, or the limb bowl widened to the
 	# sleeve/hem. The chest and pelvis cores behind it are the only other covers.
 	stump.set_meta("gore_region", String(region))
 	_stumps.append(attachment)
+
+
+## Splintered ivory bone stub emerging slightly from the recessed wet meat bowl
+## on a severed stump (cervical spine at neck, humerus/femur at limbs).
+func _add_protruding_bone_stub(
+	attachment: BoneAttachment3D,
+	center_world: Vector3,
+	axis_world: Vector3,
+	radius_world: float,
+	region: StringName
+) -> void:
+	if attachment == null or radius_world <= 0.0 or axis_world.length_squared() < 0.000001:
+		return
+	if _chunk_builder == null:
+		_chunk_builder = GoreGibBuilder.new()
+	var built := _chunk_builder.build_broken_bone_stub()
+	var stub_mesh: Mesh = built.get("mesh") as Mesh
+	if stub_mesh == null:
+		return
+	var to_local := attachment.global_transform.affine_inverse()
+	var skeleton_scale := maxf(attachment.global_transform.basis.get_scale().x, 0.0001)
+	var normal := (to_local.basis * axis_world).normalized()
+	var local_center := to_local * center_world
+	var bone_r := clampf(radius_world * (0.28 if region == &"head" else 0.24), 0.009, 0.022) / skeleton_scale
+	var bone_len := clampf(radius_world * (0.55 if region == &"head" else 0.72), 0.022, 0.048) / skeleton_scale
+	var stub := MeshInstance3D.new()
+	stub.name = "BoneStub_" + String(region)
+	stub.mesh = stub_mesh
+	stub.material_override = _bone_material
+	stub.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	stub.extra_cull_margin = 2.0
+	var basis := Basis(Quaternion(Vector3.UP, normal))
+	# Seat base inside the recessed bowl so the jagged tip just peeks past the rim.
+	stub.transform = Transform3D(
+		basis.scaled(Vector3(bone_r, bone_len, bone_r)),
+		local_center - normal * (bone_len * 0.45)
+	)
+	attachment.add_child(stub)
 
 
 ## The ring must frame the cap that is actually rendered. The fitted bowl carries
