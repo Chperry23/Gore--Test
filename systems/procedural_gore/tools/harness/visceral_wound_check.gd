@@ -154,6 +154,20 @@ func _wounds() -> void:
 		print("VWOUND machete swung=%s active=%s blade_wounds=%d" % [swung, arsenal.call("active_weapon_name"), cut.size()])
 		if not swung or cut.is_empty():
 			_failures.append("a machete swing at the dummy left no blade wound")
+		# The sledgehammer from the same spot: an overhead blow leaves a blunt wound.
+		_dummy.call("reset_character")
+		await physics_frame
+		player.call("equip_weapon", 5)
+		for i in 3:
+			await physics_frame
+		var smashed := bool(arsenal.call("try_fire"))
+		for i in 50:
+			await physics_frame
+		wounds = _dummy.get("_wounds")
+		var dents := wounds.filter(func(w: Dictionary) -> bool: return w.get("kind", &"") == &"blunt")
+		print("VWOUND sledge swung=%s active=%s blunt_wounds=%d stages=%s" % [smashed, arsenal.call("active_weapon_name"), dents.size(), str(wounds.map(func(w: Dictionary) -> String: return "%s:%d" % [w.get("kind", &""), int(w["stage"])]))])
+		if not smashed or dents.is_empty():
+			_failures.append("a sledgehammer blow at the dummy left no blunt wound")
 		player.call("equip_weapon", 0)
 	# 5. More than 24 holes stay on the body, and each zone mask holds its own.
 	_dummy.call("reset_character")
@@ -281,6 +295,28 @@ func _stills(dir: String) -> void:
 	cam.look_at(chest_mid - Vector3(0.0, 0.1, 0.0), Vector3.UP)
 	cam.make_current()
 	await _save(dir, "07_machete_cuts")
+	# The sledgehammer: mid-swing from the eye, then the bruised dents up close.
+	_dummy.call("reset_character")
+	await physics_frame
+	player.call("equip_weapon", 5)
+	(player.get("camera") as Camera3D).make_current()
+	for blow in 3:
+		player.set("_pitch", -0.05 - 0.15 * blow)
+		player.call("_sync_aim")
+		arsenal.call("try_fire")
+		for i in 60:
+			await physics_frame
+	arsenal.call("try_fire")
+	for i in 14:
+		await process_frame
+	await _save(dir, "08_sledge_swing")
+	print("VWOUND sledge stills wounds=%s health=%s" % [str((_dummy.get("_wounds") as Array).map(func(w: Dictionary) -> String: return "%s:%d" % [w.get("kind", &""), int(w["stage"])])), str(_dummy.get("_health"))])
+	for i in 60:
+		await physics_frame
+	cam.global_position = chest_mid + forward * 0.8 + Vector3(0.0, -0.05, 0.0)
+	cam.look_at(chest_mid - Vector3(0.0, 0.1, 0.0), Vector3.UP)
+	cam.make_current()
+	await _save(dir, "09_sledge_marks")
 	print("VWOUND stills dir=%s" % ProjectSettings.globalize_path(dir))
 
 

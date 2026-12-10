@@ -89,6 +89,9 @@ var _rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	top_level = true
 	global_transform = Transform3D.IDENTITY
+	# Pooled mist, drops and decals are moved to a new spot on reuse; drawn
+	# interpolated they would sweep there from their last spot for one frame.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_rng.randomize()
 	_init_decal_pool()
 	_init_droplet_renderer()
@@ -986,14 +989,14 @@ func _tick_droplets(delta: float) -> void:
 		var vel: Vector3 = d["vel"]
 		var r := float(d["radius"])
 		var spd := vel.length()
-		var stretch := clampf(1.2 + spd * 0.72, 1.2, 6.5)
+		var stretch := clampf(1.0 + spd * 0.28, 1.0, 2.8)
 		var b := Basis.IDENTITY
 		if spd > 0.08:
 			var dir := vel / spd
 			var up_ref := Vector3.RIGHT if absf(dir.y) > 0.92 else Vector3.UP
 			b = Basis.looking_at(dir, up_ref)
 		# Aerodynamic teardrop streak (narrow cross-section, smooth velocity tail).
-		b = b.scaled(Vector3(r * 0.85, r * 0.85, r * stretch))
+		b = b.scaled_local(Vector3(r * 0.85, r * 0.85, r * stretch))
 		_droplet_mm.set_instance_transform(i, Transform3D(b, pos))
 
 

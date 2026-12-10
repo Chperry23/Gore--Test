@@ -71,6 +71,10 @@ func launch(
 		_direction = velocity.normalized()
 	global_position = from
 	_launch_origin = from
+	# A round is placed and redrawn every physics tick. Interpolated, its first
+	# frame was drawn part way from where the node was created (the effects
+	# parent's origin) toward the muzzle, so the streak started in mid-air.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_build_tracer()
 
 
@@ -132,13 +136,13 @@ func _update_tracer(from: Vector3, to: Vector3) -> void:
 		return
 	var start := from + direction * start_dist
 	var length := full_length - start_dist
-	# A box aligned with -Z by looking_at. Scaling a cylinder on local Y made the
-	# length land on the view axis after basis decomposition, so a 2.8 m streak
-	# rendered as a dot at the target. The box gives the length one unambiguous
-	# axis and the two other axes are the visible thickness.
+	# A unit box whose local -Z is the shot direction. The scale is applied in
+	# the box's own axes (right-multiplied), so the length runs along the shot
+	# and the width stays the thickness whatever way the player faces.
 	var up_ref := Vector3.UP if absf(direction.dot(Vector3.UP)) < 0.98 else Vector3.RIGHT
-	var basis := Basis.looking_at(direction, up_ref)
-	basis = basis.scaled(Vector3(_tracer_width, _tracer_width, length))
+	var basis := Basis.looking_at(direction, up_ref) * Basis.from_scale(
+		Vector3(_tracer_width, _tracer_width, length)
+	)
 	_tracer.global_transform = Transform3D(basis, (start + to) * 0.5)
 	_tracer.visible = true
 	# Any frame with movement keeps the streak alive. Without this reset the

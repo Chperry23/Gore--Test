@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://systems/procedural_gore/scripts/gore_arsenal.gd" id="1_arsenal"]
 [ext_resource type="PackedScene" path="res://systems/procedural_gore/scenes/gore_gun.tscn" id="2_rifle"]
@@ -6,8 +6,9 @@
 [ext_resource type="PackedScene" path="res://systems/procedural_gore/scenes/gore_gun_smg.tscn" id="4_smg"]
 [ext_resource type="PackedScene" path="res://systems/procedural_gore/scenes/gore_gun_grenade.tscn" id="5_grenade"]
 [ext_resource type="PackedScene" path="res://systems/procedural_gore/scenes/gore_melee_machete.tscn" id="6_machete"]
+[ext_resource type="PackedScene" path="res://systems/procedural_gore/scenes/gore_melee_sledge.tscn" id="7_sledge"]
 
 [node name="GoreArsenal" type="Node3D"]
 script = ExtResource("1_arsenal")
-weapons = Array[PackedScene]([ExtResource("2_rifle"), ExtResource("3_shotgun"), ExtResource("5_grenade"), ExtResource("4_smg"), ExtResource("6_machete")])
-weapon_names = PackedStringArray("ASSAULT RIFLE", "PUMP SHOTGUN", "FRAG GRENADE", "MAC-10", "MACHETE")
+weapons = Array[PackedScene]([ExtResource("2_rifle"), ExtResource("3_shotgun"), ExtResource("5_grenade"), ExtResource("4_smg"), ExtResource("6_machete"), ExtResource("7_sledge")])
+weapon_names = PackedStringArray("ASSAULT RIFLE", "PUMP SHOTGUN", "FRAG GRENADE", "MAC-10", "MACHETE", "SLEDGEHAMMER")

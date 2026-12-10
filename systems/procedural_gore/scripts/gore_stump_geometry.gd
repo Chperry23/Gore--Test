@@ -338,7 +338,7 @@ func sync_organ_shell() -> void:
 		var basis: Basis = world.basis.orthonormalized()
 		var size: Vector3 = entry["size"]
 		var offset: Vector3 = entry.get("offset", Vector3.ZERO)
-		node.global_transform = Transform3D(basis.scaled(size), world.origin + basis * offset)
+		node.global_transform = Transform3D(basis.scaled_local(size), world.origin + basis * offset)
 
 
 func _add_organ_shell(
@@ -567,7 +567,7 @@ func _sync_interior_fill() -> void:
 		var offset: Vector3 = entry.get("offset", Vector3.ZERO)
 		var squash := float(entry.get("squash", 1.0))
 		core.global_transform = Transform3D(
-			basis.scaled(size * squash), world.origin + basis * offset
+			basis.scaled_local(size * squash), world.origin + basis * offset
 		)
 
 
@@ -595,7 +595,7 @@ func _clip_interior_fill(frame: Dictionary) -> void:
 		var offset: Vector3 = entry.get("offset", Vector3.ZERO)
 		var core_center: Vector3 = world.origin + basis * offset
 		# Support of the ellipsoid along the cut normal.
-		var extent := ((basis.scaled(size)).transposed() * axis).length()
+		var extent := ((basis.scaled_local(size)).transposed() * axis).length()
 		var along := (core_center - center).dot(axis)
 		if along - extent > 0.0 and extent > 0.0:
 			entry["hidden"] = true
@@ -954,7 +954,7 @@ func _add_protruding_bone_stub(
 	var basis := Basis(Quaternion(Vector3.UP, normal))
 	# Seat base inside the recessed bowl so the jagged tip just peeks past the rim.
 	stub.transform = Transform3D(
-		basis.scaled(Vector3(bone_r, bone_len, bone_r)),
+		basis.scaled_local(Vector3(bone_r, bone_len, bone_r)),
 		local_center - normal * (bone_len * 0.45)
 	)
 	attachment.add_child(stub)

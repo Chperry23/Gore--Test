@@ -33,7 +33,7 @@ func build(axis: Vector3, local_radius: float) -> MeshInstance3D:
 		safe_axis = Vector3.UP
 	var stump_basis := Basis(Quaternion(Vector3.UP, safe_axis.normalized()))
 	stump.transform = Transform3D(
-		stump_basis.scaled(Vector3(local_radius, 1.0, local_radius)), Vector3.ZERO
+		stump_basis.scaled_local(Vector3(local_radius, 1.0, local_radius)), Vector3.ZERO
 	)
 	return stump
 

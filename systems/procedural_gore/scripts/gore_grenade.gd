@@ -167,6 +167,7 @@ func _spawn_blast_visuals(parent: Node3D, centre: Vector3) -> void:
 	root.add_to_group(&"gore_impact")
 	parent.add_child(root)
 	root.global_position = centre
+	root.reset_physics_interpolation()
 
 	var flash := OmniLight3D.new()
 	flash.light_color = Color(1.0, 0.62, 0.24)

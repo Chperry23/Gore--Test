@@ -18,6 +18,9 @@ extends GoreGun
 @export_range(0.1, 1.5, 0.01) var swing_seconds: float = 0.42
 ## Half-width of the swept arc in degrees, right to left across the crosshair.
 @export_range(0.0, 60.0, 1.0) var arc_degrees: float = 28.0
+## True swings top to bottom through the crosshair (a club or hammer); false
+## cuts right to left (a blade).
+@export var overhead: bool = false
 
 const ARC_RAYS := 9
 
@@ -46,7 +49,20 @@ func _process(delta: float) -> void:
 		_strike_pending = false
 		_strike()
 	var t := clampf(_swing_age / swing_seconds, 0.0, 1.0)
-	if view_model:
+	if view_model and overhead:
+		# Lifted high over the shoulder, a heavy drop through the crosshair, then
+		# a slow recovery: the drop takes the stretch from the wind-up to 40%.
+		var lift := smoothstep(0.0, 0.16, t) * (1.0 - smoothstep(0.16, 0.30, t))
+		var drop := smoothstep(0.16, 0.38, t)
+		var rest := smoothstep(0.5, 1.0, t)
+		var hold := 1.0 - rest
+		view_model.rotation_degrees += Vector3(
+			55.0 * lift - 58.0 * drop * hold,
+			-10.0 * drop * hold,
+			8.0 * lift
+		)
+		view_model.position += Vector3(-0.14 * drop, 0.10 * lift - 0.02 * drop, -0.12 * drop) * hold
+	elif view_model:
 		# Raised back to the right, a fast cut across to the left, then a slow
 		# return: the cut takes the first third of the swing.
 		var cut := smoothstep(0.08, 0.34, t)
@@ -82,6 +98,10 @@ func _strike() -> void:
 		var direction := forward.rotated(basis.y, deg_to_rad(arc_degrees) * u).rotated(
 			basis.x, deg_to_rad(6.0) * u
 		)
+		if overhead:
+			direction = forward.rotated(basis.x, deg_to_rad(arc_degrees) * -u).rotated(
+				basis.y, deg_to_rad(4.0) * u
+			)
 		var query := PhysicsRayQueryParameters3D.create(
 			eye, eye + direction * reach, hit_mask | GoreGib.CHAIN_LAYER | 4
 		)

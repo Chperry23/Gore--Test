@@ -2638,3 +2638,24 @@ joints 62.1/45.8/29.8/56.1, impulse 0.780/0.675/0.567, cap OK, parts OK).
   blade wounds (`visceral_wound_check -- wounds`).
 - Gates unchanged: weapons OK, standoff 510->474, settle 146, joints
   62.1/45.8/29.8/56.1, impulse 0.780/0.675/0.567, cap OK, parts OK; boot 0.
+
+## 2026-12-10 shot origin, HUD, sledgehammer
+
+- Shot origin: the round always left the muzzle marker. The tracer box was built
+  with `Basis.looking_at(dir).scaled(w, w, len)`, and `Basis.scaled` scales the
+  global axes, so the streak's length ran along world Z instead of the shot. Facing
+  world -Z it read as a dot; at any other heading it was a long bar starting off to
+  the side ("from a point on the wall"), and at some headings it enveloped the
+  camera as a full-screen tint. Fixed with `scaled_local`. The same bug stretched
+  blood droplets along world Z and laid stump/bone-stub ellipsoids on world axes
+  (`gore_stump_geometry`, `gore_stump_builder`, vertebra in `visceral_character`);
+  all switched to `scaled_local`. Droplet stretch is now 1.0–2.8 (was 1.2–6.5,
+  which only looked fine because it pointed at the camera).
+- Rounds, shells, grenades, impact FX and the blood system are created already in
+  place with physics interpolation reset/off, so nothing sweeps in from its old spot.
+- Visceral lab HUD: title, health bar, status, event feed, help panel and hit marker
+  removed. The crosshair and weapon bar stay; the weapon bar now marks the real slot.
+- Sledgehammer (slot 6, key 5): `GoreMelee` with `overhead = true`, `blunt` kind.
+  Blunt wounds stop at stage 2 and draw as a narrow split in a bruised dent (the
+  shader reads bruise reach > 2 as blunt); a club crushes the skull instead of
+  cutting at the neck and one heavy blow to a leg buckles the knee.

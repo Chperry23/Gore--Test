@@ -270,6 +270,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif key_event.keycode == KEY_Q:
 			# Quick melee: the machete is the arsenal's fifth slot.
 			equip_weapon(4)
+		elif key_event.keycode == KEY_5:
+			# The sledgehammer is the sixth slot.
+			equip_weapon(5)
 
 
 func _physics_process(delta: float) -> void:

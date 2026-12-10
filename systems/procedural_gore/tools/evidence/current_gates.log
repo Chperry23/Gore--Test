@@ -83,3 +83,14 @@ $ ... -- look joints        -> JOINTS shoulder=62.1 elbow=45.8 neck=29.8 hip=56.
 $ ... -- look impulse       -> IMPULSE head=0.780 neck=0.675 hips=0.567
 $ ... -- check cap          -> CAP_CHECK OK dish_radius=0.0850 cap_radius=0.0849
 $ ... -- check parts        -> PARTS lining=3 inside=true tested=715 outside=0 ok=true; PARTS OK
+
+# 2026-12-10 tracer axis, HUD, sledgehammer (host=linux Godot 4.7.2.stable, Jolt)
+$ ... -- check weapons      -> WEAPONS CHECK OK
+$ ... -- check standoff     -> STANDOFF health=510->474
+$ ... -- look settle        -> SETTLE first_quiet=146 asleep=20/20 ok=true
+$ ... -- look joints        -> JOINTS shoulder=62.1 elbow=45.8 neck=29.8 hip=56.1
+$ ... -- look impulse       -> IMPULSE head=0.780 neck=0.675 hips=0.567
+$ ... -- check cap          -> CAP_CHECK OK dish_radius=0.0850 cap_radius=0.0849
+$ ... -- check parts        -> PARTS tested=715 outside=0 ok=true; PARTS OK
+$ visceral_wound_check -- wounds -> VWOUND OK (sledge blunt_wounds=2, stages blunt:2/blunt:1)
+boot exit 0

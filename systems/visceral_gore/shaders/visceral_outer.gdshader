@@ -197,10 +197,15 @@ void fragment() {
 		float stage_t = inner_ratio < 0.02 ? 0.0 : clamp((inner_ratio - 0.60) / 0.20, 0.0, 1.0);
 		// Hole: tight ballistic puncture for a single round; wider only after tear-open.
 		float hole_r = inner_ratio < 0.02 ? 0.40 : mix(0.70, (rib_zone ? 1.12 : 0.86), stage_t);
+		// A bruise reach above 2 radii marks a blunt wound: a narrow split in a
+		// crushed, bruised dent, not a hole ringed with torn meat.
+		float crush = step(2.0, r4.z);
+		hole_r *= mix(1.0, 0.32, crush);
 		min_hole = min(min_hole, d / hole_r);
 
 		// Torn meat around the hole: ragged and incomplete, not a uniform lip.
 		float flesh_outer = (inner_ratio < 0.02 ? 0.78 : mix(1.55, 2.10, stage_t)) * flesh_scale * (1.0 + 0.25 * raw_edge);
+		flesh_outer *= mix(1.0, 0.55, crush);
 		float tear = (e2 - 0.5) * 0.35 + (e3 - 0.5) * 0.18;
 		near_w = min(near_w, outer_d / max(flesh_outer, 0.5));
 		float f = 1.0 - smoothstep(flesh_outer - 0.16, flesh_outer + 0.05, outer_d + tear);

@@ -73,6 +73,7 @@ static func spawn(
 	node.add_to_group(&"gore_impact")
 	parent.add_child(node)
 	node.global_position = position + normal.normalized() * 0.01
+	node.reset_physics_interpolation()
 
 	var spray := normal.normalized()
 	if direction.length_squared() > 0.0001:

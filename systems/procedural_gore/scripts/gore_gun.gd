@@ -299,6 +299,7 @@ func _throw_grenade(forward: Vector3) -> void:
 	grenade.global_position = (
 		aim_camera.global_position + forward * 0.45 + Vector3.DOWN * 0.14
 	)
+	grenade.reset_physics_interpolation()
 	# A little hand jitter, not a random throw: the grenade has to land in the
 	# room, and the harness seeds the global stream so the claim is repeatable.
 	grenade.begin(
@@ -398,6 +399,7 @@ func _eject_shell(forward: Vector3) -> void:
 	effect_parent.add_child(shell)
 	var right := forward.cross(Vector3.UP).normalized()
 	shell.global_position = muzzle.global_position + right * 0.05 + Vector3.DOWN * 0.03
+	shell.reset_physics_interpolation()
 	shell.linear_velocity = (
 		right * randf_range(1.3, 2.6)
 		+ Vector3.UP * randf_range(1.1, 2.2)

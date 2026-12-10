@@ -458,7 +458,8 @@ func _apply_hit_impl(
 
 	# 1) HEAD: lethal on first rifle hit, FULL WATERMELON HEAD EXPLOSION on heavy/2nd hit!
 	if zone == &"head":
-		var neck_cut := _is_neck_level_hit(hit_pos) and damage < 80.0 and new_z_dmg < 130.0
+		# A club crushes the skull; only an edge or a round takes the head off at the neck.
+		var neck_cut := _is_neck_level_hit(hit_pos) and damage < 80.0 and new_z_dmg < 130.0 and _hit_kind != &"blunt"
 		if new_z_dmg >= float(ZONE_SEVER_THRESHOLD[&"head"]):
 			_dead = true
 			_health = 0.0
@@ -498,7 +499,9 @@ func _apply_hit_impl(
 			status_changed.emit(_health, max_health, String(zone).replace("_", " ").to_upper(), not _dead)
 			return
 		# A shredded leg can give out before it comes off: the knee buckles and they go down.
-		if is_leg and not no_collapse and not ragdoll.is_active() and hits >= 2 and new_z_dmg >= thresh * 0.6 and _rng.randf() < 0.55:
+		# A club breaks the bone: one heavy blow buckles the knee every time.
+		var bone_broken := _hit_kind == &"blunt" and new_z_dmg >= thresh * 0.5
+		if is_leg and not no_collapse and not ragdoll.is_active() and (bone_broken or (hits >= 2 and new_z_dmg >= thresh * 0.6 and _rng.randf() < 0.55)):
 			_dead = true
 			_enter_ragdoll(bone_short, dir * clampf(impulse * 0.35, 1.5, 4.0), hit_pos)
 			if ragdoll.is_active():
@@ -1200,7 +1203,7 @@ func _attach_stump_on_bone(
 		vert.mesh = VisceralAnatomyMeshes.vertebra()
 		vert.material_override = _bone_mat
 		vert.extra_cull_margin = 4.0
-		vert.transform = Transform3D(rot.scaled(Vector3(0.75, 0.9, 0.75)), local_offset + rot * Vector3(0.0, 0.010, -radius * 0.42))
+		vert.transform = Transform3D(rot.scaled_local(Vector3(0.75, 0.9, 0.75)), local_offset + rot * Vector3(0.0, 0.010, -radius * 0.42))
 		ba.add_child(vert)
 		var trach := MeshInstance3D.new()
 		trach.mesh = VisceralAnatomyMeshes.trachea_stub()
@@ -1295,6 +1298,11 @@ func _add_wound(
 
 	var heavy := damage >= 60.0
 	var kind: Dictionary = WOUND_KINDS[_hit_kind]
+	# A blunt blow splits the skin and crushes what is under it; it never opens
+	# the cavity, so a club wound stops at the torn-muscle stage.
+	if _hit_kind == &"blunt":
+		max_stage = mini(max_stage, 2)
+		heavy = false
 	var flesh_depth := _zone_flesh_depth(zone)
 	if existing_idx >= 0:
 		var w: Dictionary = _wounds[existing_idx]
@@ -1303,7 +1311,10 @@ func _add_wound(
 		# then bone once the depth reaches the zone's flesh thickness.
 		w["depth"] = minf(float(w.get("depth", 0.0)) + float(kind["depth"]), flesh_depth)
 		w["rag"] = maxf(float(w.get("rag", 0.0)), float(kind["rag"]))
-		w["bruise"] = maxf(float(w.get("bruise", 0.0)), float(kind["bruise"]))
+		# The shader reads a bruise reach above 2 as a blunt wound; a club on an
+		# existing hole bruises it wider without closing it into a split.
+		var bruise_cap := 1.95 if w.get("kind", &"") != &"blunt" else 4.0
+		w["bruise"] = minf(maxf(float(w.get("bruise", 0.0)), float(kind["bruise"])), bruise_cap)
 		w["dent"] = maxf(float(w.get("dent", 0.0)), float(kind["dent"]))
 		next_stage = maxi(next_stage, mini(int(w.get("max_stage", 3)), _depth_stage(float(w["depth"]) / flesh_depth)))
 		if tear and max_stage >= 2:

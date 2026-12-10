@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://systems/visceral_gore/scripts/visceral_lab.gd" id="1_lab"]
 [ext_resource type="PackedScene" path="res://systems/procedural_gore/assets/room/room_large.glb" id="2_room"]
@@ -27,49 +27,14 @@ size = Vector3(0.2, 4.4, 20)
 [sub_resource type="BoxShape3D" id="BoxShape_wall_z"]
 size = Vector3(20, 4.4, 0.2)
 
-[sub_resource type="StyleBoxFlat" id="StyleBox_panel"]
-content_margin_left = 14.0
-content_margin_top = 10.0
-content_margin_right = 14.0
-content_margin_bottom = 10.0
-bg_color = Color(0.024, 0.028, 0.036, 0.86)
-border_width_left = 2
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.58, 0.075, 0.055, 0.9)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_bar_bg"]
-bg_color = Color(0.04, 0.045, 0.055, 0.95)
-corner_radius_top_left = 3
-corner_radius_top_right = 3
-corner_radius_bottom_right = 3
-corner_radius_bottom_left = 3
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_bar_fill"]
-bg_color = Color(0.65, 0.08, 0.055, 1)
-corner_radius_top_left = 3
-corner_radius_top_right = 3
-corner_radius_bottom_right = 3
-corner_radius_bottom_left = 3
-
-[node name="VisceralLab" type="Node3D" node_paths=PackedStringArray("player", "arsenal", "gun_wall", "blood_system", "world_debris", "status_label", "health_bar", "hit_marker", "weapon_label", "event_feed_label", "help_panel")]
+[node name="VisceralLab" type="Node3D" node_paths=PackedStringArray("player", "arsenal", "gun_wall", "blood_system", "world_debris", "weapon_label")]
 script = ExtResource("1_lab")
 player = NodePath("GorePlayer")
 arsenal = NodePath("GorePlayer/Camera3D/GoreArsenal")
 gun_wall = NodePath("GunWall")
 blood_system = NodePath("WorldBlood")
 world_debris = NodePath("WorldDebris")
-status_label = NodePath("HUD/Root/TopLeft/Status")
-health_bar = NodePath("HUD/Root/TopLeft/HealthBar")
-hit_marker = NodePath("HUD/Root/HitMarker")
 weapon_label = NodePath("HUD/Root/WeaponBar")
-event_feed_label = NodePath("HUD/Root/EventFeed/FeedText")
-help_panel = NodePath("HUD/Root/HelpPanel")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_vlab")
@@ -151,78 +116,6 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="TopLeft" type="VBoxContainer" parent="HUD/Root"]
-layout_mode = 0
-offset_left = 20.0
-offset_top = 18.0
-offset_right = 360.0
-offset_bottom = 92.0
-theme_override_constants/separation = 6
-
-[node name="Title" type="Label" parent="HUD/Root/TopLeft"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.35, 0.28, 1)
-theme_override_font_sizes/font_size = 15
-text = "VISCERAL GORE v2"
-
-[node name="HealthBar" type="ProgressBar" parent="HUD/Root/TopLeft"]
-custom_minimum_size = Vector2(280, 10)
-layout_mode = 2
-theme_override_styles/background = SubResource("StyleBox_bar_bg")
-theme_override_styles/fill = SubResource("StyleBox_bar_fill")
-max_value = 420.0
-value = 420.0
-show_percentage = false
-
-[node name="Status" type="Label" parent="HUD/Root/TopLeft"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.92, 0.92, 0.94, 0.92)
-theme_override_font_sizes/font_size = 13
-text = "VISCERAL GORE v2 READY"
-
-[node name="EventFeed" type="PanelContainer" parent="HUD/Root"]
-layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -410.0
-offset_top = 18.0
-offset_right = -20.0
-offset_bottom = 154.0
-grow_horizontal = 0
-theme_override_styles/panel = SubResource("StyleBox_panel")
-
-[node name="FeedText" type="Label" parent="HUD/Root/EventFeed"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.96, 0.72, 0.64, 0.95)
-theme_override_font_sizes/font_size = 13
-text = ""
-autowrap_mode = 2
-
-[node name="HelpPanel" type="PanelContainer" parent="HUD/Root"]
-layout_mode = 1
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 20.0
-offset_top = -210.0
-offset_right = 400.0
-offset_bottom = -58.0
-grow_vertical = 0
-theme_override_styles/panel = SubResource("StyleBox_panel")
-
-[node name="HelpText" type="Label" parent="HUD/Root/HelpPanel"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.88, 0.89, 0.92, 0.92)
-theme_override_font_sizes/font_size = 12
-text = "LMB Fire   ·   1 Rifle  2 Shotgun  3 Frag  4 MAC-10  Q Machete
-Head: 1 shot = skull/brain, 2nd/shotgun = HEAD POP
-Torso: Ribs, heart, lungs, liver, stomach, kidneys + guts
-Shoot severed limbs/organs to slice them apart
-Overkill / B: Waist Bisection (2 ragdoll halves)
-G: Full-Body Gib Explosion   ·   T: Patrol   ·   R: Reset   ·   H: Hide
-[ ] Gore intensity   ·   C Blood color   ·   F Fat   ·   V Soak/streaks"
-
 [node name="WeaponBar" type="Label" parent="HUD/Root"]
 layout_mode = 1
 anchors_preset = 2
@@ -253,24 +146,5 @@ grow_vertical = 2
 theme_override_colors/font_color = Color(1, 1, 1, 0.85)
 theme_override_font_sizes/font_size = 20
 text = "+"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="HitMarker" type="Label" parent="HUD/Root"]
-layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -18.0
-offset_top = -18.0
-offset_right = 18.0
-offset_bottom = 18.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_colors/font_color = Color(1, 0.22, 0.16, 1)
-theme_override_font_sizes/font_size = 26
-text = "×"
 horizontal_alignment = 1
 vertical_alignment = 1
