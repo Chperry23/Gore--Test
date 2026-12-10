@@ -49,7 +49,7 @@ void fragment() {
 	float coat = 0.0;
 	float raw = 0.0;
 	float hole = 99.0;
-	int count = min(wound_count, 24);
+	int count = min(wound_count, 48);
 	for (int i = 0; i < count; i++) {
 		vec4 r0 = texelFetch(wound_tex, ivec2(i, 0), 0);
 		if (r0.w < 0.5) {

@@ -164,7 +164,8 @@ func receive_visceral_hit(
 	hit_normal: Vector3,
 	shot_dir: Vector3,
 	damage: float,
-	impulse: float
+	impulse: float,
+	_kind: StringName = &"pierce"
 ) -> void:
 	sleeping = false
 	if blood_system != null and is_instance_valid(blood_system):

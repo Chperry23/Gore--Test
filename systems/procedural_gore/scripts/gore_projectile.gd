@@ -22,6 +22,8 @@ var damage := 0.0
 var impulse := 0.0
 var max_range := 140.0
 var hit_mask := 1 | 2 | 16
+## Wound kind handed to a visceral target: a key of VisceralCharacter.WOUND_KINDS.
+var damage_kind: StringName = &"pierce"
 
 var _direction := Vector3.FORWARD
 var _launch_origin := Vector3.ZERO
@@ -186,7 +188,9 @@ func _resolve(result: Dictionary) -> void:
 	var dummy: GoreDummy = null
 
 	if collider is Object and collider.has_method("receive_visceral_hit"):
-		collider.call("receive_visceral_hit", hit_position, hit_normal, _direction, damage, impulse)
+		collider.call(
+			"receive_visceral_hit", hit_position, hit_normal, _direction, damage, impulse, damage_kind
+		)
 		return
 
 	if collider is GoreHitbox:

@@ -2574,3 +2574,40 @@ Gates after (same host): weapons OK, standoff 510->474, settle
 0.780/0.675/0.567, cap OK (`dish=0.0850`), parts OK. Joints, impulse, standoff
 and cap match the pre-change run on this host; they differ from the older
 Windows numbers because of the Jolt switch, not this pass. Boot exit 0.
+
+## Visceral wounds: depth, kinds, dents (2026-12-10)
+
+Phases 1-3 of the gore research plan (Dead Island 2 FLESH comparison) on the
+visceral lab's guard. The wound table is still bind-space ellipsoids (the
+Left 4 Dead 2 technique); it now carries depth and kind.
+
+- `wound_tex` is 48 x 5 (was 24 x 4). Row 4 is (flesh depth 0-1 where 1 is the
+  bone, edge rag, bruise reach in wound radii, dent in metres).
+- Depth erodes per hit: `WOUND_KINDS[kind].depth` metres against the zone's
+  skin-to-bone thickness (torso 0.06, thigh 0.045, other limbs 0.03, head
+  0.02). Stage follows depth (0.45 muscle, 0.9 bone) and never drops; the muscle
+  shader's tunnel runs deeper with depth.
+- A round inside an open hole's torn outline, on the same face, now lands in
+  that hole however wide it has grown (it was a fixed 2-2.8 cm). An exit wound
+  on the far side stays its own hole.
+- Each zone's outer material gets `wound_mask_lo/hi`, the slots whose reach
+  (4.5 radii plus rivulet length) touches its bind-space box, so a zone skips
+  other zones' wounds unfetched; the vertex and fragment loops both use it.
+- Kinds: rifle and SMG rounds are `pierce`, a shotgun (pellets > 1) is `shred`
+  (1.35x wider, shallower, ragged, +20 % tear chance), grenade trauma is
+  `blast`, and `blunt` (bruise, dent, little opening) is ready for melee.
+  `apply_hit` and every `receive_visceral_hit` take an optional trailing kind,
+  so existing callers are unchanged.
+- The outer shell's vertex stage sinks the shell into a wound by the kind's
+  dent scaled by depth and lifts a slight swell at the torn edge; a broken
+  bruise ring past the edge is purple on bare skin and only darkens cloth.
+
+Harness `tools/harness/visceral_wound_check.gd -- wounds` (headless): five
+rounds in one hole stay one entry wound with depth 0.014 -> 0.060 m; shred
+depth 0.008 rag 0.55 vs pierce 0.014 rag 0; 36 spread hits keep 35-36 wounds
+(was capped at 24); torso mask 32-33 bits vs forearm 18-23. `-- stills <dir>`
+under a virtual display rendered the chest before and after against main;
+shaders compile and the repeated hole reads as a sunken crater. The face smear
+and the gold star facets at the collar in those stills are on main too.
+All seven procedural gates unchanged (weapons OK, standoff 510->474, settle 146,
+joints 62.1/45.8/29.8/56.1, impulse 0.780/0.675/0.567, cap OK, parts OK).

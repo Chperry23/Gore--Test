@@ -197,6 +197,8 @@ func try_fire() -> bool:
 		projectile.damage = damage
 		projectile.impulse = impulse
 		projectile.max_range = range_meters
+		# A spread of pellets tears and shreds; a single round punctures.
+		projectile.damage_kind = &"shred" if pellets > 1 else &"pierce"
 		parent.add_child(projectile)
 		projectile.launch(
 			origin,

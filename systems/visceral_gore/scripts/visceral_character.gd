@@ -22,7 +22,21 @@ const SHADER_MUSCLE := preload("res://systems/visceral_gore/shaders/visceral_mus
 const SHADER_ANATOMY := preload("res://systems/visceral_gore/shaders/visceral_anatomy.gdshader")
 const SHADER_ANATOMY_MODEL := preload("res://systems/visceral_gore/shaders/visceral_anatomy_model.gdshader")
 
-const MAX_WOUNDS := 24
+const MAX_WOUNDS := 48
+## Rows of `wound_tex`: 0-3 are the oriented ellipsoid (layout in
+## visceral_outer.gdshader); row 4 is (flesh depth 0-1 where 1 reaches the
+## bone, edge rag 0-1, bruise reach in wound radii, dent in metres).
+const WOUND_ROWS := 5
+## Per damage kind: radius scale, flesh eroded per hit in metres, extra edge
+## rag, bruise reach past the torn edge (wound radii), dent at full depth in
+## metres, and extra tear chance on a hit. Pierce is a rifle or SMG round,
+## shred a shotgun pellet, blast grenade trauma, blunt a future melee hit.
+const WOUND_KINDS := {
+	&"pierce": {"radius": 1.0, "depth": 0.014, "rag": 0.0, "bruise": 0.5, "dent": 0.004, "tear": 0.0},
+	&"shred": {"radius": 1.35, "depth": 0.008, "rag": 0.55, "bruise": 0.9, "dent": 0.006, "tear": 0.2},
+	&"blast": {"radius": 1.6, "depth": 0.02, "rag": 0.8, "bruise": 1.6, "dent": 0.010, "tear": 0.0},
+	&"blunt": {"radius": 0.8, "depth": 0.005, "rag": 0.15, "bruise": 2.2, "dent": 0.012, "tear": 0.0},
+}
 const GROUP_VISCERAL_TARGET := &"visceral_target"
 
 @export var display_name: String = "GUARD"
@@ -92,6 +106,9 @@ var _eviscerated_set: Dictionary = {}
 var _wound_image: Image
 var _wound_tex: ImageTexture
 var _wounds: Array[Dictionary] = []
+## Damage kind of the hit being applied; a key of WOUND_KINDS.
+var _hit_kind: StringName = &"pierce"
+var _zone_bind_aabb: Dictionary = {}  # zone -> AABB of its shell in bind space
 
 var _health: float = 420.0
 var _dead: bool = false
@@ -239,13 +256,16 @@ func apply_hit(
 	damage: float,
 	impulse: float,
 	zone: StringName,
-	bone_short: String
+	bone_short: String,
+	kind: StringName = &"pierce"
 ) -> void:
+	_hit_kind = kind if WOUND_KINDS.has(kind) else &"pierce"
 	# Find the exit before the hit changes the body, so the spray knows whether
 	# the round left it and where.
 	var exit := _find_exit(hit_pos, shot_dir, damage, zone)
 	_apply_hit_impl(hit_pos, hit_normal, shot_dir, damage, impulse, zone, bone_short, exit)
 	_try_exit_wound(exit, shot_dir, damage)
+	_hit_kind = &"pierce"
 	_apply_flinch(hit_pos, shot_dir, damage, zone, bone_short)
 	if no_collapse:
 		# The dummy keeps every wound but always stays standing and alive.
@@ -403,6 +423,8 @@ func _apply_hit_impl(
 		# Limbs tear open often enough that the muscle and bone under the
 		# sleeve show; their caps keep the tears smaller than the torso's.
 		tear = _rng.randf() < 0.36
+	if not tear and _rng.randf() < float(WOUND_KINDS[_hit_kind]["tear"]):
+		tear = true
 	var stage := _add_wound(zone, bone_short, hit_pos, nrm, applied, 3, dir, tear)
 	if tear:
 		_spawn_impact_meat_chunk(hit_pos, nrm, dir, zone == &"upper_torso" and stage >= 3)
@@ -562,8 +584,10 @@ func apply_blast(center: Vector3, blast_damage: float, blast_radius: float) -> v
 	_reveal_zone_muscles(&"lower_torso")
 	_reveal_zone_anatomy(&"upper_torso")
 	_reveal_zone_anatomy(&"lower_torso")
+	_hit_kind = &"blast"
 	_add_wound(&"upper_torso", "Spine2", torso_pos + Vector3(0, 0.12, 0), -dir, 95.0)
 	_add_wound(&"lower_torso", "Spine", torso_pos - Vector3(0, 0.08, 0), -dir, 95.0)
+	_hit_kind = &"pierce"
 	for organ_key in ["Heart", "VisceraMass", "Rib"]:
 		_pop_organ_out(organ_key, dir, 3.2 * falloff)
 
@@ -1246,15 +1270,37 @@ func _add_wound(
 	for i in _wounds.size():
 		if _wounds[i]["zone"] != zone:
 			continue
-		var d := (best_bind - (_wounds[i]["center"] as Vector3)).length()
+		var offset := best_bind - (_wounds[i]["center"] as Vector3)
+		var d := offset.length()
+		# A round inside the torn outline of an open hole lands in that hole,
+		# however wide the hole has grown.
+		var r: Vector3 = _wounds[i]["radii"]
+		var across := Vector2(
+			offset.dot(_wounds[i]["side"]) / maxf(r.x, 0.002),
+			offset.dot(_wounds[i]["up"]) / maxf(r.y, 0.002)
+		).length()
+		# Only on the same face: a round leaving through the back is its own hole.
+		var same_face := (best_nrm.dot(_wounds[i]["forward"]) > 0.3
+			and absf(offset.dot(_wounds[i]["forward"])) < maxf(r.z, merge_r))
+		if across < 1.0 and same_face:
+			d = minf(d, across * merge_r * 0.99)
 		if d < min_dist:
 			min_dist = d
 			existing_idx = i
 
 	var heavy := damage >= 60.0
+	var kind: Dictionary = WOUND_KINDS[_hit_kind]
+	var flesh_depth := _zone_flesh_depth(zone)
 	if existing_idx >= 0:
 		var w: Dictionary = _wounds[existing_idx]
 		var next_stage := mini(mini(3, int(w.get("max_stage", 3))), int(w["stage"]) + 1)
+		# Each round in the same hole erodes the next layer: skin, fat, muscle,
+		# then bone once the depth reaches the zone's flesh thickness.
+		w["depth"] = minf(float(w.get("depth", 0.0)) + float(kind["depth"]), flesh_depth)
+		w["rag"] = maxf(float(w.get("rag", 0.0)), float(kind["rag"]))
+		w["bruise"] = maxf(float(w.get("bruise", 0.0)), float(kind["bruise"]))
+		w["dent"] = maxf(float(w.get("dent", 0.0)), float(kind["dent"]))
+		next_stage = maxi(next_stage, mini(int(w.get("max_stage", 3)), _depth_stage(float(w["depth"]) / flesh_depth)))
 		if tear and max_stage >= 2:
 			var torn_stage := 3 if (is_torso and zone == &"upper_torso" and max_stage >= 3) else 2
 			next_stage = mini(max_stage, maxi(next_stage, torn_stage))
@@ -1275,7 +1321,11 @@ func _add_wound(
 		return next_stage
 
 	var init_r := _initial_wound_radii(zone, damage)
+	init_r.x *= float(kind["radius"])
+	init_r.y *= float(kind["radius"])
+	var depth := minf(float(kind["depth"]) * (1.6 if heavy else 1.0), flesh_depth)
 	var stage := 2 if heavy and max_stage >= 2 else 1
+	stage = maxi(stage, mini(max_stage, _depth_stage(depth / flesh_depth)))
 	if tear and max_stage >= 2:
 		stage = 3 if (is_torso and zone == &"upper_torso" and max_stage >= 3 and _rng.randf() < 0.55) else 2
 		stage = mini(stage, max_stage)
@@ -1331,6 +1381,11 @@ func _add_wound(
 		"stage": stage,
 		"max_stage": max_stage,
 		"birth_time": _shader_time,
+		"kind": _hit_kind,
+		"depth": depth,
+		"rag": float(kind["rag"]),
+		"bruise": float(kind["bruise"]),
+		"dent": float(kind["dent"]),
 	}
 	var slot := _wounds.size()
 	if slot < MAX_WOUNDS:
@@ -1345,6 +1400,27 @@ func _add_wound(
 	_upload_wound_slot(slot, entry)
 	_sync_wound_uniforms()
 	return stage
+
+
+## Skin-to-bone flesh thickness of a zone in metres: row 4's depth 1.0.
+func _zone_flesh_depth(zone: StringName) -> float:
+	if zone == &"upper_torso" or zone == &"lower_torso":
+		return 0.06
+	if zone == &"head":
+		return 0.02
+	if zone == &"left_thigh" or zone == &"right_thigh":
+		return 0.045
+	return 0.03
+
+
+## Wound stage a flesh depth (0-1 of the zone's thickness) has reached: skin
+## and fat are stage 1, muscle stage 2, bone stage 3.
+func _depth_stage(depth01: float) -> int:
+	if depth01 >= 0.9:
+		return 3
+	if depth01 >= 0.45:
+		return 2
+	return 1
 
 
 func _initial_wound_radii(zone: StringName, damage: float) -> Vector3:
@@ -1919,7 +1995,7 @@ func _debris_parent() -> Node3D:
 
 
 func _init_wound_texture() -> void:
-	_wound_image = Image.create(MAX_WOUNDS, 4, false, Image.FORMAT_RGBAF)
+	_wound_image = Image.create(MAX_WOUNDS, WOUND_ROWS, false, Image.FORMAT_RGBAF)
 	_wound_image.fill(Color(0, 0, 0, 0))
 	_wound_tex = ImageTexture.create_from_image(_wound_image)
 
@@ -1968,6 +2044,11 @@ func _upload_wound_slot(slot: int, w: Dictionary) -> void:
 	_wound_image.set_pixel(slot, 1, Color(s.x, s.y, s.z, float(w["inner_ratio"])))
 	_wound_image.set_pixel(slot, 2, Color(u.x, u.y, u.z, float(w["soak_len"])))
 	_wound_image.set_pixel(slot, 3, Color(f.x, f.y, f.z, float(w["seed"])))
+	var depth01 := float(w.get("depth", 0.0)) / _zone_flesh_depth(w["zone"])
+	_wound_image.set_pixel(slot, 4, Color(
+		clampf(depth01, 0.0, 1.0), float(w.get("rag", 0.0)),
+		float(w.get("bruise", 0.0)), float(w.get("dent", 0.0))
+	))
 	_wound_tex.update(_wound_image)
 
 
@@ -1980,9 +2061,38 @@ func _sync_wound_uniforms() -> void:
 		_anatomy_model_mat.set_shader_parameter("wound_count", cnt)
 		_anatomy_model_mat.set_shader_parameter("wound_tex", _wound_tex)
 	for z in _zone_materials:
+		var masks := _zone_wound_masks(z)
 		for sm in (_zone_materials[z] as Array):
 			(sm as ShaderMaterial).set_shader_parameter("wound_count", cnt)
 			(sm as ShaderMaterial).set_shader_parameter("wound_tex", _wound_tex)
+			(sm as ShaderMaterial).set_shader_parameter("wound_mask_lo", masks.x)
+			(sm as ShaderMaterial).set_shader_parameter("wound_mask_hi", masks.y)
+
+
+## Which wound slots can touch a zone's shell: bits 0-23 of x are slots 0-23,
+## bits 0-23 of y slots 24-47. A wound reaches 4.5 radii (the outer shader's
+## reject distance) plus its rivulet length, so a zone's shader skips every
+## wound outside that reach instead of fetching it.
+func _zone_wound_masks(zone: StringName) -> Vector2i:
+	if not _zone_bind_aabb.has(zone):
+		var pts: PackedVector3Array = _partition.get("zone_samples", {}).get(zone, {}).get("positions", PackedVector3Array())
+		var box := AABB()
+		for i in pts.size():
+			box = AABB(pts[i], Vector3.ZERO) if i == 0 else box.expand(pts[i])
+		_zone_bind_aabb[zone] = box
+	var zone_box: AABB = _zone_bind_aabb[zone]
+	var lo := 0
+	var hi := 0
+	for i in _wounds.size():
+		var w: Dictionary = _wounds[i]
+		var r: Vector3 = w["radii"]
+		var reach := maxf(r.x, maxf(r.y, r.z)) * 4.5 + float(w.get("soak_len", 0.0))
+		if zone_box.size == Vector3.ZERO or zone_box.grow(reach).has_point(w["center"]):
+			if i < 24:
+				lo |= 1 << i
+			else:
+				hi |= 1 << (i - 24)
+	return Vector2i(lo, hi)
 
 
 ## Gives each zone's shell the world down direction in bind space, from that

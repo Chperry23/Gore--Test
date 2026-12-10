@@ -736,10 +736,11 @@ class _VisceralHitboxPart extends StaticBody3D:
 	var bone_short: String
 
 	func receive_visceral_hit(
-		hit_pos: Vector3, hit_normal: Vector3, shot_dir: Vector3, damage: float, impulse: float
+		hit_pos: Vector3, hit_normal: Vector3, shot_dir: Vector3, damage: float, impulse: float,
+		kind: StringName = &"pierce"
 	) -> void:
 		if owner_char != null and is_instance_valid(owner_char):
-			owner_char.call("apply_hit", hit_pos, hit_normal, shot_dir, damage, impulse, zone, bone_short)
+			owner_char.call("apply_hit", hit_pos, hit_normal, shot_dir, damage, impulse, zone, bone_short, kind)
 
 
 class _VisceralRagdollPart extends RigidBody3D:
@@ -748,7 +749,8 @@ class _VisceralRagdollPart extends RigidBody3D:
 	var bone_short: String
 
 	func receive_visceral_hit(
-		hit_pos: Vector3, hit_normal: Vector3, shot_dir: Vector3, damage: float, impulse: float
+		hit_pos: Vector3, hit_normal: Vector3, shot_dir: Vector3, damage: float, impulse: float,
+		kind: StringName = &"pierce"
 	) -> void:
 		if owner_char != null and is_instance_valid(owner_char):
-			owner_char.call("apply_hit", hit_pos, hit_normal, shot_dir, damage, impulse, zone, bone_short)
+			owner_char.call("apply_hit", hit_pos, hit_normal, shot_dir, damage, impulse, zone, bone_short, kind)

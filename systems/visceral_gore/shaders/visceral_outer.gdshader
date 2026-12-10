@@ -14,6 +14,7 @@ render_mode cull_disabled, diffuse_burley;
 //   row 1: (side.x,    side.y,    side.z,    inner_ratio)      // side = unit / rx
 //   row 2: (up.x,      up.y,      up.z,      soak_length)      // up   = unit / ry
 //   row 3: (forward.x, forward.y, forward.z, seed)             // fwd  = unit / rz
+//   row 4: (depth 0-1 to the bone, edge rag 0-1, bruise reach in radii, dent m)
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform bool use_albedo_tex = true;
@@ -47,6 +48,10 @@ uniform bool full_interior = false;
 
 uniform int wound_count = 0;
 uniform sampler2D wound_tex : filter_nearest, repeat_disable;
+// Slots that can reach this zone: bits 0-23 are slots 0-23, `wound_mask_hi`
+// bits 0-23 are slots 24-47. A slot outside the mask is skipped unfetched.
+uniform int wound_mask_lo = 16777215;
+uniform int wound_mask_hi = 16777215;
 
 varying vec3 v_bind_pos;
 
@@ -67,8 +72,43 @@ float noise2d(vec2 p) {
 	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
+bool wound_in_mask(int i) {
+	return i < 24 ? ((wound_mask_lo >> i) & 1) == 1 : ((wound_mask_hi >> (i - 24)) & 1) == 1;
+}
+
 void vertex() {
 	v_bind_pos = CUSTOM0.xyz;
+	// The shell sinks into a wound as its flesh is eroded and swells a little
+	// at the torn edge; deeper and blunter damage dents more.
+	float push = 0.0;
+	int count = min(wound_count, 48);
+	for (int i = 0; i < count; i++) {
+		if (!wound_in_mask(i)) {
+			continue;
+		}
+		vec4 r0 = texelFetch(wound_tex, ivec2(i, 0), 0);
+		if (r0.w < 0.5) {
+			continue;
+		}
+		vec4 r4 = texelFetch(wound_tex, ivec2(i, 4), 0);
+		if (r4.w <= 0.0) {
+			continue;
+		}
+		vec3 local = v_bind_pos - r0.xyz;
+		vec2 plane = vec2(
+			dot(local, texelFetch(wound_tex, ivec2(i, 1), 0).xyz),
+			dot(local, texelFetch(wound_tex, ivec2(i, 2), 0).xyz)
+		);
+		float d = length(plane) / (1.0 + r4.z * 0.35);
+		if (d > 2.4) {
+			continue;
+		}
+		float amount = r4.w * (0.35 + 0.65 * r4.x);
+		float crater = 1.0 - smoothstep(0.0, 1.5, d);
+		float swell = smoothstep(1.1, 1.6, d) * (1.0 - smoothstep(1.6, 2.3, d));
+		push = min(push, -amount * crater * crater + amount * 0.22 * swell);
+	}
+	VERTEX += NORMAL * push;
 }
 
 void fragment() {
@@ -88,8 +128,12 @@ void fragment() {
 	float skin = 0.0;
 	float near_w = 99.0;
 
-	int count = min(wound_count, 24);
+	float bruise_ring = 0.0;
+	int count = min(wound_count, 48);
 	for (int i = 0; i < count; i++) {
+		if (!wound_in_mask(i)) {
+			continue;
+		}
 		vec4 r0 = texelFetch(wound_tex, ivec2(i, 0), 0);
 		if (r0.w < 0.5) {
 			continue;
@@ -97,6 +141,7 @@ void fragment() {
 		vec4 r1 = texelFetch(wound_tex, ivec2(i, 1), 0);
 		vec4 r2 = texelFetch(wound_tex, ivec2(i, 2), 0);
 		vec4 r3 = texelFetch(wound_tex, ivec2(i, 3), 0);
+		vec4 r4 = texelFetch(wound_tex, ivec2(i, 4), 0);
 
 		vec3 local = v_bind_pos - r0.xyz;
 		float sx = dot(local, r1.xyz);
@@ -139,7 +184,7 @@ void fragment() {
 		bite += rip * (0.35 + fract(seed * 0.53) * 0.45);
 		// Some sectors stay almost clean cloth, so it is not a full ring.
 		float gap = smoothstep(0.48, 0.74, noise2d(dir * 2.6 + vec2(seed * 3.1, 4.8)));
-		bite *= 1.0 + 0.35 * raw_edge;
+		bite *= 1.0 + 0.35 * raw_edge + 0.6 * r4.y;
 		float radius_mul = max(0.42, 1.0 + bite);
 		vec2 torn = plane * mix(radius_mul, 1.05, gap * 0.8 * entry);
 		float d = length(vec3(torn, sz));
@@ -170,6 +215,11 @@ void fragment() {
 		float bruise_side = pow(clamp(dot(dir, vec2(cos(seed * 0.6), sin(seed))), 0.0, 1.0), 1.6);
 		float bruise = smoothstep(hole_r * 0.95, hole_r * 1.15, d) * (1.0 - smoothstep(flesh_outer * 0.7, flesh_outer * 1.35, outer_d));
 		collar = max(collar, bruise * bruise_side * (0.35 + 0.65 * e3));
+		// The kind's bruise spreads past the torn edge as a broken ring.
+		float reach = flesh_outer * (1.0 + r4.z);
+		float ring = smoothstep(flesh_outer * 0.85, flesh_outer * 1.05, outer_d)
+			* (1.0 - smoothstep(reach * 0.75, reach, outer_d + tear));
+		bruise_ring = max(bruise_ring, ring * (0.45 + 0.55 * e1) * clamp(r4.z, 0.0, 1.0));
 		// Frayed threads in clumps past the torn cloth, missing where the gap is.
 		float fray_band = smoothstep(flesh_outer * 0.75, flesh_outer * 1.05, outer_d) * (1.0 - smoothstep(flesh_outer * 1.05, flesh_outer * 1.7, outer_d));
 		float threads = smoothstep(0.55, 0.82, noise2d(dir * 7.5 + vec2(seed * 2.2, e1 * 3.0)));
@@ -255,6 +305,9 @@ void fragment() {
 	col = mix(col, mix(base * 1.35 + vec3(0.06), fresh_blood * 0.8, total_soak * 0.6), fray * (1.0 - flesh) * 0.7);
 	col = mix(col, vec3(0.70, 0.52, 0.30), fat_lip * 0.75 * fat_amount);
 	col = mix(col, vec3(0.13, 0.015, 0.012) * blood_tint, collar * 0.65);
+	// Bruising reads purple on bare skin and only darkens cloth.
+	vec3 bruise_col = mix(vec3(0.26, 0.10, 0.16), vec3(0.42, 0.36, 0.16), noise2d(v_bind_pos.xz * 60.0));
+	col = mix(col, under_cloth ? col * 0.62 : bruise_col, bruise_ring * (under_cloth ? 0.55 : 0.6) * (1.0 - flesh));
 	height += fat_lip * 0.5 - collar * 0.3;
 	col = mix(col, dark_clot, clamp(lip_clot * 0.85, 0.0, 0.85));
 

@@ -1252,7 +1252,8 @@ class SkeletonGorePart extends RigidBody3D:
 		hit_normal: Vector3,
 		shot_dir: Vector3,
 		damage: float,
-		impulse: float
+		impulse: float,
+		_kind: StringName = &"pierce"
 	) -> void:
 		if owner_body != null and is_instance_valid(owner_body):
 			owner_body.receive_part_hit(part, hit_pos, hit_normal, shot_dir, damage, impulse)

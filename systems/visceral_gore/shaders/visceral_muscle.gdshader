@@ -73,7 +73,7 @@ void fragment() {
 	float depth_shade = 0.0;
 
 	if (carve_cavities && wound_count > 0) {
-		int count = min(wound_count, 24);
+		int count = min(wound_count, 48);
 		for (int i = 0; i < count; i++) {
 			vec4 r0 = texelFetch(wound_tex, ivec2(i, 0), 0);
 			if (r0.w < 0.5) {
@@ -107,7 +107,9 @@ void fragment() {
 				// Cut a crisp anatomical tunnel along the wound normal (r3) so anterior
 				// muscle walls open cleanly into the 3D organs without shrinking away
 				// from depth offset behind the outer jacket, while still bounding depth.
-				float inner_d = length(vec3(plane * (1.0 + jag), sz * 0.42)) / inner_ratio;
+				// Deeper erosion (row 4's depth) carries the tunnel further in.
+				float depth01 = texelFetch(wound_tex, ivec2(i, 4), 0).x;
+				float inner_d = length(vec3(plane * (1.0 + jag), sz * mix(0.55, 0.30, depth01))) / inner_ratio;
 				if (inner_d < min_inner) {
 					min_inner = inner_d;
 				}
