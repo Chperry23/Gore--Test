@@ -293,6 +293,10 @@ void fragment() {
 
 	float splatter_n = noise2d(v_bind_pos.xy * 18.0 + vec2(v_bind_pos.z * 14.0, 2.3));
 	float zone_stain = clamp(zone_blood * smoothstep(0.26, 0.70, splatter_n) * 0.78, 0.0, 0.78);
+	// The zone's stain is one value for the whole zone, so it would end in a
+	// hard line where the zone's triangles meet the next zone (the collar, the
+	// shoulder seam). It fades out away from this zone's wounds instead.
+	zone_stain *= 1.0 - smoothstep(1.6, 3.2, near_w);
 	float total_soak = clamp(max(soak, zone_stain), 0.0, 0.97);
 	float total_wet = clamp(max(wetness, zone_stain * 0.6), 0.0, 1.0);
 
@@ -309,7 +313,7 @@ void fragment() {
 		float coarse = noise2d(bp.xz * 0.8 + vec2(bp.y * 0.5, 1.7));
 		float chunk = noise2d(bp.xy * 1.9 + vec2(4.1, bp.z));
 		float blot = noise2d(bp.yz * 2.7 + vec2(bp.x * 0.4, 6.2));
-		vec3 meat = mix(vec3(0.46, 0.040, 0.032), vec3(0.17, 0.010, 0.008), clamp(fib * 0.40 + fib2 * 0.25 + flesh_depth * 0.40, 0.0, 1.0));
+		vec3 meat = mix(vec3(0.52, 0.065, 0.050), vec3(0.24, 0.022, 0.016), clamp(fib * 0.40 + fib2 * 0.25 + flesh_depth * 0.30, 0.0, 1.0));
 		meat = mix(meat, vec3(0.62, 0.10, 0.07), smoothstep(0.62, 0.80, chunk) * 0.35);
 		meat = mix(meat, vec3(0.28, 0.02, 0.015), smoothstep(0.55, 0.82, blot) * 0.45);
 		float fat = smoothstep(0.70, 0.86, coarse) * (1.0 - flesh_depth * 0.8) * fat_amount;
@@ -335,7 +339,7 @@ void fragment() {
 	vec3 bruise_col = mix(vec3(0.26, 0.10, 0.16), vec3(0.42, 0.36, 0.16), noise2d(v_bind_pos.xz * 60.0));
 	col = mix(col, under_cloth ? col * 0.62 : bruise_col, bruise_ring * (under_cloth ? 0.55 : 0.6) * (1.0 - flesh));
 	height += fat_lip * 0.5 - collar * 0.3;
-	col = mix(col, dark_clot, clamp(lip_clot * 0.85, 0.0, 0.85));
+	col = mix(col, dark_clot, clamp(lip_clot * 0.5, 0.0, 0.5));
 
 	// Screen-space bump from the procedural height so ribs, fibres and fat read as relief.
 	if (abs(height) > 0.0001) {
@@ -353,7 +357,7 @@ void fragment() {
 	}
 
 	ALBEDO = col;
-	ROUGHNESS = mix(roughness, 0.26, clamp(total_wet * 0.92 + lip_clot * 0.55, 0.0, 1.0));
+	ROUGHNESS = mix(roughness, 0.34, clamp(total_wet * 0.92 + lip_clot * 0.55, 0.0, 1.0));
 	SPECULAR = mix(0.32, 0.55, total_wet) * (1.0 - flesh * 0.35);
 	CLEARCOAT = total_wet * 0.35;
 	CLEARCOAT_ROUGHNESS = 0.22;

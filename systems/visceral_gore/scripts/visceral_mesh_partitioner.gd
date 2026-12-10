@@ -287,10 +287,14 @@ static func build_partition(skeleton: Skeleton3D, pieces: Array) -> Dictionary:
 ## Seen through any wound it is the "inside of the bowl": muscle a couple of
 ## centimetres under the skin. Thickness shrinks where the body is thin (fingers,
 ## ears, nose) so the shell never pokes out the far side. Cached in the partition.
+## Sheets thinner than this, in metres, get no lining (see build_linings).
+const SHEET_DROP := 0.007
+
+
 static func build_linings(partition: Dictionary, skeleton: Skeleton3D) -> Dictionary:
 	# lining_ver bumps when thickness / limb-shell recipe changes so a stale
 	# editor partition cache never keeps hollow paper-thin arm/leg linings.
-	const LINING_VER := 2
+	const LINING_VER := 3
 	if partition.get("lining_ver", 0) == LINING_VER and partition.has("zone_linings"):
 		return partition["zone_linings"]
 	var bc := skeleton.get_bone_count()
@@ -360,6 +364,22 @@ static func build_linings(partition: Dictionary, skeleton: Skeleton3D) -> Dictio
 				c0[i * 4 + 1] = p.y
 				c0[i * 4 + 2] = p.z
 				c0[i * 4 + 3] = 1.0
+			# A collar, tie or lapel is a sheet a few millimetres thick: its lining
+			# copy would sit in the gap and show past the sheet's edges as red
+			# slivers. A triangle with all three corners on such a sheet collapses.
+			for t in range(0, v.size() - 2, 3):
+				var thin := true
+				for k in 3:
+					var tk := Vector3i((v[t + k] * 10000.0).round())
+					if not sheet_t.has(tk) or float(sheet_t[tk]) > SHEET_DROP:
+						thin = false
+						break
+				if thin:
+					for k in 3:
+						lv[t + k] = lv[t]
+						c0[(t + k) * 4 + 0] = lv[t].x
+						c0[(t + k) * 4 + 1] = lv[t].y
+						c0[(t + k) * 4 + 2] = lv[t].z
 			var arr: Array = []
 			arr.resize(Mesh.ARRAY_MAX)
 			arr[Mesh.ARRAY_VERTEX] = lv

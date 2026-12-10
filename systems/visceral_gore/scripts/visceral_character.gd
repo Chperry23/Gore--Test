@@ -45,6 +45,10 @@ const WOUND_KINDS := {
 ## Half-length in metres of a through wound's tube along its normal: enough to
 ## reach the far side of the torso from the entry.
 const THROUGH_DEPTH := 0.42
+## Whether a close shotgun blast opens a tube you can see the arena through.
+## Off: the blast still tears a wide stage-3 hole, but the body behind it stays
+## closed, so a wound never shows the background or the far side's anatomy.
+const SEE_THROUGH_TUNNELS := false
 const GROUP_VISCERAL_TARGET := &"visceral_target"
 
 @export var display_name: String = "GUARD"
@@ -210,6 +214,7 @@ func reset_character() -> void:
 	_health = max_health
 	_dead = false
 	_bisected = false
+	_set_wound_gating(true)
 	_obliterated = false
 	_corpse_bleeder_started = false
 	_shader_time = 0.0
@@ -447,7 +452,7 @@ func _apply_hit_impl(
 		tear = true
 	var stage := _add_wound(zone, bone_short, hit_pos, nrm, applied, 3, dir, tear)
 	if tear:
-		_spawn_impact_meat_chunk(hit_pos, nrm, dir, zone == &"upper_torso" and stage >= 3)
+		_spawn_impact_meat_chunk(hit_pos, nrm, dir, false)
 	if stage >= 2 or applied >= 55.0 or ((zone == &"upper_torso" or zone == &"lower_torso") and new_z_dmg >= 75.0):
 		_reveal_zone_anatomy(zone)
 
@@ -535,7 +540,7 @@ func _apply_hit_impl(
 			_limping = true
 			gore_event.emit("LIMPING", "Wounded leg drags")
 		if hits >= 2:
-			_spawn_impact_meat_chunk(hit_pos, nrm, dir, stage >= 2)
+			_spawn_impact_meat_chunk(hit_pos, nrm, dir, zone == &"head" and stage >= 2)
 
 	# 3) TORSO: wounds tear into the cavity. A killing shot opens the chest or
 	# belly in place — the body stays one ragdoll. Waist bisection is only the B key.
@@ -655,6 +660,7 @@ func bisect_at_waist(push_dir: Vector3 = Vector3.FORWARD) -> void:
 	if _bisected or _obliterated or no_collapse:
 		return
 	_bisected = true
+	_set_wound_gating(false)
 	_set_zone_interior(&"upper_torso", true, true)
 	_set_zone_interior(&"lower_torso", true, true)
 	_reveal_zone_muscles(&"upper_torso")
@@ -1246,31 +1252,13 @@ func _eviscerate_torso(
 	hits: int,
 	stage: int
 ) -> void:
-	var out_dir := (hit_normal * 0.72 + shot_dir * 0.28).normalized()
-	if out_dir.length_squared() < 0.0001:
-		out_dir = Vector3.FORWARD
-
-	if hits < 3 and stage < 3:
-		_spawn_impact_meat_chunk(hit_pos, hit_normal, shot_dir, false)
-		return
-
-	# Ordered anatomical evisceration matching exact shot region!
-	var order: Array[String] = ["Rib", "Heart", "LeftLung", "Stomach", "VisceraMass", "Liver", "Spleen", "RightLung", "Vertebra"]
-	if zone == &"lower_torso":
-		order = ["VisceraMass", "KidneyL", "Liver", "Stomach", "KidneyR", "Rib", "Heart", "LeftLung", "RightLung", "Vertebra"]
-	for key in order:
-		if key == "Rib":
-			var r_cnt := int(_eviscerated_set.get("RibCount", 0))
-			if r_cnt < 2 and (hits == 3 or hits >= 7):
-				_eviscerated_set["RibCount"] = r_cnt + 1
-				_pop_organ_out("Rib", out_dir, 1.45, hit_pos)
-				_spawn_impact_meat_chunk(hit_pos, hit_normal, shot_dir, false)
-				return
-		elif not _eviscerated_set.has(key):
-			_pop_organ_out(key, out_dir, 1.35, hit_pos)
-			gore_event.emit(key.to_upper() + " EVISCERATED", "Internal organ physically ejected out of cavity")
-			return
-	_spawn_impact_meat_chunk(hit_pos, hit_normal, shot_dir, true)
+	# Ordinary shots never throw loose organs, ribs or vertebrae: those are
+	# separate procedural meshes, not the anatomy model the wound shows, and
+	# read as props popping out of an intact body. Only the full explosion
+	# (explode_body) ejects them. The impact meat chunk is spawned by the
+	# caller, so this adds nothing beyond marking the cavity as worked.
+	if hits >= 3 or stage >= 3:
+		_eviscerated_set["Opened_" + String(zone)] = true
 
 
 func _pop_organ_out(
@@ -1538,7 +1526,7 @@ func _add_wound(
 			var torn_stage := 3 if (is_torso and zone == &"upper_torso" and max_stage >= 3) else 2
 			next_stage = mini(max_stage, maxi(next_stage, torn_stage))
 		if _hit_kind == &"tunnel" and is_torso:
-			w["through"] = true
+			w["through"] = SEE_THROUGH_TUNNELS
 			next_stage = mini(3, int(w.get("max_stage", 3)))
 		w["stage"] = next_stage
 		w["center"] = (w["center"] as Vector3).lerp(best_bind, 0.35)
@@ -1607,10 +1595,12 @@ func _add_wound(
 	init_r.x = minf(init_r.x, cap_r.x)
 	init_r.y = minf(init_r.y, cap_r.y)
 	init_r.z = minf(init_r.z, cap_r.z)
-	var through := _hit_kind == &"tunnel" and is_torso and max_stage >= 3
-	if through:
+	var tunnel := _hit_kind == &"tunnel" and is_torso and max_stage >= 3
+	var through := tunnel and SEE_THROUGH_TUNNELS
+	if tunnel:
 		stage = 3
 		inner_ratio = 0.80
+	if through:
 		init_r.z = THROUGH_DEPTH
 
 	var entry := {
@@ -2449,6 +2439,15 @@ func _flush_wounds() -> void:
 			(sm as ShaderMaterial).set_shader_parameter("wound_mask_hi", masks.y)
 
 
+## Gated, the carved lining and the anatomy model draw only near a wound, so
+## neither can clip out through intact clothes. A body cut open end to end
+## (waist bisection) turns it off: its cut faces show both everywhere.
+func _set_wound_gating(on: bool) -> void:
+	for sm in [_muscle_mat_carve, _anatomy_model_mat]:
+		if sm != null:
+			(sm as ShaderMaterial).set_shader_parameter("wound_gated", on)
+
+
 ## Which wound slots can touch a zone's shell: bits 0-23 of x are slots 0-23,
 ## bits 0-23 of y slots 24-47. A wound reaches 4.5 radii (the outer shader's
 ## reject distance) plus its rivulet length, so a zone's shader skips every
@@ -2545,6 +2544,7 @@ func _init_materials() -> void:
 	_muscle_mat_carve = ShaderMaterial.new()
 	_muscle_mat_carve.shader = SHADER_MUSCLE
 	_muscle_mat_carve.set_shader_parameter("carve_cavities", true)
+	_muscle_mat_carve.set_shader_parameter("wound_gated", true)
 	_muscle_mat_carve.set_shader_parameter("wound_count", 0)
 	_muscle_mat_carve.set_shader_parameter("wound_tex", _wound_tex)
 

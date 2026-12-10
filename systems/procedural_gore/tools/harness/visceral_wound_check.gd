@@ -201,17 +201,20 @@ func _wounds() -> void:
 	print("VWOUND hang tethered=%s gap_after_0.7s=%.3f released_after_6s=%s" % [hang["tethered"], hang["gap"], hang["released"]])
 	if not bool(hang["tethered"]) or float(hang["gap"]) > 0.12 or not bool(hang["released"]):
 		_failures.append("hanging forearm: %s" % str(hang))
-	# 4d. A close shotgun blast on the chest goes right through.
+	# 4d. A close shotgun blast on the chest tears a wide stage-3 hole, but the
+	# body behind it stays closed: no wound shows the arena through the torso.
 	_dummy.call("reset_character")
 	await physics_frame
 	_shoot(_chest_hit(), &"upper_torso", "Spine2", &"tunnel", 20.0)
 	await physics_frame
 	wounds = _dummy.get("_wounds")
 	var through := wounds.filter(func(w: Dictionary) -> bool: return bool(w.get("through", false)))
-	var tube := 0.0 if through.is_empty() else float((through[0]["radii"] as Vector3).z)
-	print("VWOUND tunnel through=%d tube=%.2f" % [through.size(), tube])
-	if through.is_empty() or tube < 0.3:
-		_failures.append("a close shotgun hit on the chest did not go through")
+	var top_stage := 0
+	for w in wounds:
+		top_stage = maxi(top_stage, int(w.get("stage", 0)))
+	print("VWOUND tunnel through=%d stage=%d" % [through.size(), top_stage])
+	if not through.is_empty() or top_stage < 3:
+		_failures.append("a close shotgun hit on the chest: through=%d stage=%d" % [through.size(), top_stage])
 	# 5. More than 24 holes stay on the body, and each zone mask holds its own.
 	_dummy.call("reset_character")
 	await physics_frame

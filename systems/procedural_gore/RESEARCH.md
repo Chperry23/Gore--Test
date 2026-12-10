@@ -2735,3 +2735,34 @@ joints 62.1/45.8/29.8/56.1, impulse 0.780/0.675/0.567, cap OK, parts OK).
     every vertex.
 - Not done: pooling gib RigidBodies / MultiMesh for meat chunks. The gate shows no
   sustained cost from them at this scale; revisit if a scene needs many more guards.
+
+## 2026-12-10 playtest fixes: anatomy hidden, pop-outs, clipping
+
+Reported from play: the textured organs/ribs/skull no longer read in a wound, white
+curved pieces landed on the floor, holes showed the arena, organs clipped through
+intact cloth, and red triangles stood out at the collar and shoulders. Each was
+traced with colour-coded renders (outer flesh, carved lining, anatomy model and
+shell backfaces each painted a flat colour):
+
+- White crescents and loose organs: `_eviscerate_torso` threw a procedural rib on the
+  3rd chest hit, then one procedural organ per later hit; impact chunks on torso hits
+  carried skull shards. None of these are the anatomy model. Ordinary hits now throw
+  only the meat chunk; ribs, organs and vertebrae leave only in a blast, a waist
+  bisection or `explode_body`. Bone shards on impact are head-only.
+- Organs not readable: the model shader painted fresh blood and a 75% dark clot over
+  everything on a wound's track, so the model read as black gloss. The coat is now a
+  tint (30-50%) and the clot 30%, less glossy; the outer shell's torn meat is a little
+  lighter and its clot ring 50% instead of 85%. Ribs, organs and skull read in renders.
+- Red collar/tie triangles: the carved inner lining is an inset copy of every shell
+  triangle, the tie and collar included, so it showed in the collar's V and past the
+  tie's edges. Triangles on sheets under 7 mm (collar, tie, lapels) are collapsed in
+  the lining (`LINING_VER` 3), and the lining draws only within 1.9 radii of a wound.
+- Hard red edges at the collar/shoulder seams: `zone_blood` is one value per zone, so
+  the stain stopped at the zone's last triangle. It now fades out 1.6-3.2 torn-edge
+  radii from the zone's wounds.
+- Organs through intact cloth: model parts are a little larger than the clothes in
+  places (nose, belly under the tie). The model now draws only within 1.7 radii of a
+  wound's axis (`wound_gated`; off after a waist bisection, back on at reset).
+- See-through holes: the phase 6 tunnel was read as a bug. `SEE_THROUGH_TUNNELS`
+  is false: a close blast still tears a wide stage-3 hole, the body behind stays shut.
+  The wound check now asserts `through=0 stage=3`.

@@ -34,6 +34,12 @@ uniform int wound_count = 0;
 // Carve only wounds that go right through (row 4 depth 2): the cavity's back
 // wall stays shut behind an ordinary wound.
 uniform bool through_only = false;
+// The carved lining is an inset copy of the clothes, tie and collar included,
+// so away from a wound it can poke out where the clothes fold (the collar's V,
+// the tie's edges). Gated, it draws only within `gate_reach` radii of a
+// wound's axis, which covers every hole the shell can open.
+uniform bool wound_gated = false;
+uniform float gate_reach = 1.9;
 uniform sampler2D wound_tex : filter_nearest, repeat_disable;
 
 varying vec3 v_bind_pos;
@@ -74,6 +80,7 @@ void fragment() {
 	float min_inner = 4.0;
 	float fat_ring = 0.0;
 	float depth_shade = 0.0;
+	float near = 99.0;
 
 	if (carve_cavities && wound_count > 0) {
 		int count = min(wound_count, 48);
@@ -93,6 +100,9 @@ void fragment() {
 			float sx = dot(local, r1.xyz);
 			float sy = dot(local, r2.xyz);
 			float sz = dot(local, r3.xyz);
+			if (abs(sz) < 2.5) {
+				near = min(near, length(vec2(sx, sy)));
+			}
 			if (sx * sx + sy * sy + sz * sz > 4.0) {
 				continue;
 			}
@@ -121,6 +131,10 @@ void fragment() {
 				}
 			}
 		}
+	}
+
+	if (wound_gated && near > gate_reach) {
+		discard;
 	}
 
 	vec3 sample_p = is_cross_section ? vec3(UV * 2.0 - 1.0, 0.0) : (carve_cavities ? v_bind_pos * 10.0 : v_local_pos * 10.0);

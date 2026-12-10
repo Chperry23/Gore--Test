@@ -20,6 +20,12 @@ uniform float track_depth = 3.5;
 // How far in a deep wound tears holes, same units. Only the near side opens, so
 // an entry and an exit never line up into a see-through tunnel.
 uniform float hole_depth = 1.3;
+// The model only exists to be seen through a wound. Gated, a fragment more than
+// `gate_reach` radii off every wound's axis is never drawn, so a part that is a
+// little larger than the clothes cannot clip out through intact skin. Off for
+// a body cut open end to end (waist bisection), where every cut face shows it.
+uniform bool wound_gated = true;
+uniform float gate_reach = 1.7;
 
 varying vec3 v_bind_pos;
 
@@ -49,6 +55,7 @@ void fragment() {
 	float coat = 0.0;
 	float raw = 0.0;
 	float hole = 99.0;
+	float near = 99.0;
 	int count = min(wound_count, 48);
 	for (int i = 0; i < count; i++) {
 		vec4 r0 = texelFetch(wound_tex, ivec2(i, 0), 0);
@@ -60,6 +67,9 @@ void fragment() {
 		vec4 r3 = texelFetch(wound_tex, ivec2(i, 3), 0);
 		vec3 local = v_bind_pos - r0.xyz;
 		float sz = dot(local, r3.xyz);
+		if (sz <= 1.2) {
+			near = min(near, length(vec2(dot(local, r1.xyz), dot(local, r2.xyz))));
+		}
 		// Only along the track: from just outside the skin to `track_depth` in.
 		if (sz > 1.2 || sz < -track_depth) {
 			continue;
@@ -78,23 +88,26 @@ void fragment() {
 		float hole_r = mix(0.0, r1.w > 0.7 ? 0.85 : 0.62, deep) * step(-hole_depth, sz);
 		hole = min(hole, d / max(hole_r, 1e-3));
 	}
-	if (hole < 1.0) {
+	if (hole < 1.0 || (wound_gated && near > gate_reach)) {
 		discard;
 	}
 	vec3 fresh_blood = vec3(0.40, 0.014, 0.010) * blood_tint;
 	vec3 dark_clot = vec3(0.12, 0.006, 0.004) * blood_tint;
 	float speck = noise2d(v_bind_pos.xy * 160.0 + vec2(v_bind_pos.z * 120.0, 0.3));
 	vec3 col = base;
-	col = mix(col, mix(base * vec3(0.5, 0.12, 0.10), fresh_blood, 0.6), coat * (0.55 + 0.45 * speck));
-	col = mix(col, dark_clot, raw * 0.75);
+	// Blood tints the anatomy along the track but never paints over it: the
+	// model's own muscle, organ and bone texture must stay readable in a wound.
+	vec3 bloodied = base * vec3(0.78, 0.30, 0.27) + fresh_blood * 0.18;
+	col = mix(col, bloodied, coat * (0.30 + 0.20 * speck));
+	col = mix(col, mix(base * 0.6, dark_clot, 0.35), raw * 0.30);
 	// The torn edge of a hole reads as a darker, wetter rim.
-	col = mix(col, dark_clot, (1.0 - smoothstep(1.0, 1.35, hole)) * 0.8);
+	col = mix(col, dark_clot, (1.0 - smoothstep(1.0, 1.35, hole)) * 0.55);
 	ALBEDO = col;
 	if (use_normal_tex) {
 		NORMAL_MAP = texture(normal_tex, UV).rgb;
 	}
 	float wet = clamp(coat * 0.8 + raw, 0.0, 1.0);
-	ROUGHNESS = mix(roughness, 0.18, wet);
-	SPECULAR = mix(0.5, 0.65, wet);
+	ROUGHNESS = mix(roughness, 0.30, wet);
+	SPECULAR = mix(0.5, 0.58, wet);
 	METALLIC = 0.0;
 }
