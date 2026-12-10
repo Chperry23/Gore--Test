@@ -379,13 +379,14 @@ class Cut:
 		var uv := Vector2.ZERO
 		if not uvs.is_empty() and edge_a < uvs.size() and edge_b < uvs.size():
 			uv = uvs[edge_a].lerp(uvs[edge_b], t)
+		var bind_custom := _custom0_lerp(edge_a, edge_b, t)
 		# The retained side is solved through its blended skin, so the body mesh
 		# and the skinned body cap both land exactly on the plane at the sever
 		# pose. The exact world point travels in `world_override` for the gib
 		# cap, which a single dominant-bone lookup could not reproduce.
 		var rest_point := _blended_rest(world_point, retained, edge_a)
 		var index := _append_extended(
-			edge_a, rest_point, rest_normal, uv, skin["bones"], skin["weights"]
+			edge_a, rest_point, rest_normal, uv, skin["bones"], skin["weights"], bind_custom
 		)
 		split_world.append(world_point)
 		split_normal.append(world_normal)
@@ -534,13 +535,28 @@ class Cut:
 			return vertices[fallback_index]
 		return blended.affine_inverse() * world_point
 
+	func _custom0_lerp(edge_a: int, edge_b: int, t: float) -> Vector3:
+		var custom: Variant = arrays[Mesh.ARRAY_CUSTOM0]
+		if custom is PackedFloat32Array:
+			var packed := custom as PackedFloat32Array
+			var a := edge_a * 4
+			var b := edge_b * 4
+			if a + 2 < packed.size() and b + 2 < packed.size():
+				var from := Vector3(packed[a], packed[a + 1], packed[a + 2])
+				var to := Vector3(packed[b], packed[b + 1], packed[b + 2])
+				return from.lerp(to, t)
+		if edge_a < vertices.size() and edge_b < vertices.size():
+			return vertices[edge_a].lerp(vertices[edge_b], t)
+		return Vector3.ZERO
+
 	func _append_extended(
 		source_index: int,
 		rest_position: Vector3,
 		rest_normal: Vector3,
 		uv: Vector2,
 		skin_bones: PackedInt32Array,
-		skin_weights: PackedFloat32Array
+		skin_weights: PackedFloat32Array,
+		bind_custom: Vector3
 	) -> int:
 		var index := (extended[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 		for attr in range(Mesh.ARRAY_MAX):
@@ -561,6 +577,11 @@ class Cut:
 			elif attr == Mesh.ARRAY_WEIGHTS:
 				for k in stride:
 					values.append(skin_weights[k])
+			elif attr == Mesh.ARRAY_CUSTOM0:
+				values.append(bind_custom.x)
+				values.append(bind_custom.y)
+				values.append(bind_custom.z)
+				values.append(1.0)
 			else:
 				var components := GoreMeshSplitter.attribute_stride(attr)
 				var base := source_index * components
@@ -723,6 +744,9 @@ static func subset_surface_arrays(
 	var tangents: PackedFloat32Array = (
 		arrays[Mesh.ARRAY_TANGENT] if arrays[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
 	)
+	var custom0: PackedFloat32Array = (
+		arrays[Mesh.ARRAY_CUSTOM0] if arrays[Mesh.ARRAY_CUSTOM0] != null else PackedFloat32Array()
+	)
 	var uv2s: PackedVector2Array = (
 		arrays[Mesh.ARRAY_TEX_UV2] if arrays[Mesh.ARRAY_TEX_UV2] != null else PackedVector2Array()
 	)
@@ -736,6 +760,7 @@ static func subset_surface_arrays(
 	var new_colors := PackedColorArray()
 	var new_tangents := PackedFloat32Array()
 	var new_uv2s := PackedVector2Array()
+	var new_custom0 := PackedFloat32Array()
 
 	for old_index in kept_vertex_indices:
 		if remap.has(old_index):
@@ -759,6 +784,9 @@ static func subset_surface_arrays(
 		if not tangents.is_empty() and old_index * 4 + 3 < tangents.size():
 			for k in 4:
 				new_tangents.append(tangents[old_index * 4 + k])
+		if not custom0.is_empty() and old_index * 4 + 3 < custom0.size():
+			for k in 4:
+				new_custom0.append(custom0[old_index * 4 + k])
 
 	# A kept vertex can still carry a minor influence from the limb that left
 	# (the triangle's dominant bone is a retained one, its other weights are
@@ -813,6 +841,110 @@ static func subset_surface_arrays(
 		out[Mesh.ARRAY_WEIGHTS] = new_weights
 	if not new_tangents.is_empty():
 		out[Mesh.ARRAY_TANGENT] = new_tangents
+	if not new_custom0.is_empty():
+		out[Mesh.ARRAY_CUSTOM0] = new_custom0
 	return out
+
+
+## Plane cut of an extracted gib. That mesh is already in world metres and has
+## no bone weights, so `split_surface` refuses it. `local_point` and
+## `local_normal` are in the mesh's own space. Either side under 6 triangles
+## returns an empty array and the caller keeps one piece.
+static func split_unskinned(mesh: ArrayMesh, local_point: Vector3, local_normal: Vector3) -> Array:
+	if mesh == null or local_normal.length_squared() < 0.000001:
+		return []
+	var normal := local_normal.normalized()
+	var above := ArrayMesh.new()
+	var below := ArrayMesh.new()
+	var above_tris := 0
+	var below_tris := 0
+	for surface in mesh.get_surface_count():
+		var arrays: Array = mesh.surface_get_arrays(surface)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		if verts.is_empty() or indices.size() < 3:
+			continue
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var custom: PackedFloat32Array = (
+			arrays[Mesh.ARRAY_CUSTOM0]
+			if arrays[Mesh.ARRAY_CUSTOM0] is PackedFloat32Array
+			else PackedFloat32Array()
+		)
+		var up := [PackedVector3Array(), PackedVector3Array(), PackedVector2Array(), PackedInt32Array(), PackedFloat32Array()]
+		var dn := [PackedVector3Array(), PackedVector3Array(), PackedVector2Array(), PackedInt32Array(), PackedFloat32Array()]
+		var up_map := {}
+		var dn_map := {}
+		var cursor := 0
+		while cursor + 2 < indices.size():
+			var ia := indices[cursor]
+			var ib := indices[cursor + 1]
+			var ic := indices[cursor + 2]
+			cursor += 3
+			var centroid := (verts[ia] + verts[ib] + verts[ic]) / 3.0
+			var on_above := (centroid - local_point).dot(normal) >= 0.0
+			var bucket: Array = up if on_above else dn
+			var index_map: Dictionary = up_map if on_above else dn_map
+			var out_v: PackedVector3Array = bucket[0]
+			var out_n: PackedVector3Array = bucket[1]
+			var out_uv: PackedVector2Array = bucket[2]
+			var out_i: PackedInt32Array = bucket[3]
+			var out_c: PackedFloat32Array = bucket[4]
+			for corner in [ia, ib, ic]:
+				if not index_map.has(corner):
+					index_map[corner] = out_v.size()
+					out_v.append(verts[corner])
+					if corner < normals.size():
+						out_n.append(normals[corner])
+					if corner < uvs.size():
+						out_uv.append(uvs[corner])
+					if not custom.is_empty() and corner * 4 + 3 < custom.size():
+						for k in 4:
+							out_c.append(custom[corner * 4 + k])
+				out_i.append(int(index_map[corner]))
+			bucket[0] = out_v
+			bucket[1] = out_n
+			bucket[2] = out_uv
+			bucket[3] = out_i
+			bucket[4] = out_c
+			if on_above:
+				above_tris += 1
+			else:
+				below_tris += 1
+		var material := mesh.surface_get_material(surface)
+		_add_unskinned_surface(above, up[0], up[1], up[2], up[3], up[4], material)
+		_add_unskinned_surface(below, dn[0], dn[1], dn[2], dn[3], dn[4], material)
+	if above_tris < 6 or below_tris < 6:
+		return []
+	return [above, below]
+
+
+static func _add_unskinned_surface(
+	mesh: ArrayMesh,
+	verts: PackedVector3Array,
+	normals: PackedVector3Array,
+	uvs: PackedVector2Array,
+	indices: PackedInt32Array,
+	custom: PackedFloat32Array,
+	material: Material
+) -> void:
+	if indices.size() < 3:
+		return
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_INDEX] = indices
+	if not normals.is_empty():
+		arrays[Mesh.ARRAY_NORMAL] = normals
+	if not uvs.is_empty():
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+	var flags := 0
+	if custom.size() == verts.size() * 4:
+		arrays[Mesh.ARRAY_CUSTOM0] = custom
+		flags = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
+	if material != null:
+		mesh.surface_set_material(mesh.get_surface_count() - 1, material)
+
 
 

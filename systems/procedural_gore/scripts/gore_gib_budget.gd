@@ -25,6 +25,11 @@ func track(gib: GoreGib, protected: bool = false) -> void:
 	prune()
 
 
+func slots_free() -> int:
+	prune()
+	return maxi(0, limit - _active.size())
+
+
 func prune() -> void:
 	for i in range(_active.size() - 1, -1, -1):
 		if not is_instance_valid(_active[i]):

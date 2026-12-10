@@ -28,45 +28,44 @@ func _init(
 	_global_position = position
 
 
-## A blast applies the same per-region damage path a shot uses, once per
-## region, with a distance falloff. Each region is a separate apply_shot, so the
-## severs, blood and the ragdoll are the audited ones; a close frag destroys
-## the torso and severs the limbs in the same event. The physical push of the
-## blast is applied by GoreGrenade, not here, so a body is not pushed twice.
+## A blast hits the closest region once, with that region's distance falloff.
+## It reads as one shot, not a sever of every limb. The physical push of the
+## blast is applied by GoreGrenade, not here.
 func apply(blast_center: Vector3, blast_damage: float, radius: float) -> Dictionary:
 	var summary := {"damage": 0.0, "severed": 0, "ragdoll": false}
 	if radius <= 0.0 or blast_damage <= 0.0:
 		return summary
-	# The torso severs last: its cut plane takes everything above the spine, so
-	# a torso sever before the limbs would carry both arms and the head away
-	# inside the chest piece instead of leaving them as their own.
-	var regions: Array = _region_health.keys()
-	if regions.has("torso"):
-		regions.erase("torso")
-		regions.append("torso")
-	for region_key in regions:
+	var closest_region := &""
+	var closest_distance := INF
+	var closest_point := Vector3.ZERO
+	for region_key in _region_health.keys():
 		var region := StringName(region_key)
 		var point := center(region)
-		var falloff := clampf(1.0 - blast_center.distance_to(point) / radius, 0.0, 1.0)
-		if falloff <= 0.0:
-			continue
-		var outward := point - blast_center
-		if outward.length_squared() < 0.0001:
-			outward = Vector3.UP
-		var direction := outward.normalized()
-		var result: Dictionary = _apply_shot.call(
-			point,
-			direction,
-			direction,
-			blast_damage * falloff,
-			0.0,
-			region,
-			region_center_bone(region),
-			false
-		)
-		summary["damage"] = float(summary["damage"]) + float(result.get("damage", 0.0))
-		if bool(result.get("severed", false)):
-			summary["severed"] = int(summary["severed"]) + 1
+		var distance := blast_center.distance_to(point)
+		if distance < closest_distance:
+			closest_distance = distance
+			closest_region = region
+			closest_point = point
+	if closest_region == &"" or closest_distance >= radius:
+		return summary
+	var falloff := clampf(1.0 - closest_distance / radius, 0.0, 1.0)
+	var outward := closest_point - blast_center
+	if outward.length_squared() < 0.0001:
+		outward = Vector3.UP
+	var direction := outward.normalized()
+	var result: Dictionary = _apply_shot.call(
+		closest_point,
+		direction,
+		direction,
+		blast_damage * falloff,
+		0.0,
+		closest_region,
+		region_center_bone(closest_region),
+		false
+	)
+	summary["damage"] = float(result.get("damage", 0.0))
+	if bool(result.get("severed", false)):
+		summary["severed"] = 1
 	summary["ragdoll"] = _ragdoll_active.call()
 	return summary
 

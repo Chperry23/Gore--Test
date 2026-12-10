@@ -53,6 +53,10 @@ func run(host: Node) -> bool:
 	await _frames(host, 2)
 	_snap(dummy, blood, "torso_t2", severed_regions)
 	_expect_clean("torso_t2", dummy, blood, 470.0)
+	if _gibs(dummy) != 0:
+		_fails.append("torso_t2 gibs=%d" % _gibs(dummy))
+	if _emitters(blood) > 1:
+		_fails.append("torso_t2 emitters=%d" % _emitters(blood))
 	await _frames(host, 45)
 	_snap(dummy, blood, "torso_t47", severed_regions)
 	_expect_clean("torso_t47", dummy, blood, 470.0)
@@ -80,9 +84,23 @@ func run(host: Node) -> bool:
 	_expect_clean("pellets_t2", dummy, blood, 326.0)
 	if dummy.get_region_damage(&"torso") >= 190.0:
 		_fails.append("pellets crossed torso health")
+	# The rifle puff from this life may still be alive. The nine pellets are
+	# one more puff and the torso's second hit: one chunk, not nine bursts.
+	if _emitters(blood) > 2:
+		_fails.append("pellets_t2 emitter bursts=%d" % _emitters(blood))
+	if _gibs(dummy) != 1:
+		_fails.append("pellets_t2 gibs=%d, the second torso hit is one chunk" % _gibs(dummy))
 	await _frames(host, 45)
 	_snap(dummy, blood, "pellets_t47", severed_regions)
-	_expect_clean("pellets_t47", dummy, blood, 326.0)
+	if absf(dummy.get_total_health() - 326.0) > 0.05:
+		_fails.append("pellets_t47 health")
+	if bool(dummy.get("_dead")) or dummy.is_ragdoll_active():
+		_fails.append("pellets_t47 dropped the body")
+	if float(blood.get("_bleed_time_left")) > 0.0:
+		_fails.append("pellets_t47 bleed")
+	# The second hit's chunk may lay one pool when it lands. The shots themselves do not.
+	if _pools(blood) > 1:
+		_fails.append("pellets_t47 floor pools=%d" % _pools(blood))
 
 	var before_arm_pools := _pools(blood)
 	var arm := _shot(
@@ -95,14 +113,16 @@ func run(host: Node) -> bool:
 	_snap(dummy, blood, "arm_t0", severed_regions)
 	if not dummy.is_region_severed(&"left_arm"):
 		_fails.append("arm_t0 left_arm not severed")
-	if dummy.is_ragdoll_active() == false:
-		_fails.append("arm_t0 ragdoll did not start")
+	if dummy.is_ragdoll_active():
+		_fails.append("arm_t0 a living sever dropped the body")
+	if dummy.get_total_health() <= 0.0:
+		_fails.append("arm_t0 sever killed the guard")
 	if _pools(blood) < before_arm_pools + 1:
 		_fails.append("arm_t0 sever did not add a floor pool")
 	if float(blood.get("_bleed_time_left")) <= 0.0:
 		_fails.append("arm_t0 sever did not start bleeding")
-	if _gibs(dummy) < 1:
-		_fails.append("arm_t0 no gib")
+	if _gibs(dummy) != 3:
+		_fails.append("arm_t0 gibs=%d, a first sever adds the elbow chain to the one chunk" % _gibs(dummy))
 	if not _has_cap(dummy, "left_arm"):
 		_fails.append("arm_t0 no retained cap")
 	var arm_pools := _pools(blood)
@@ -119,11 +139,15 @@ func run(host: Node) -> bool:
 		_fails.append("head_t2 target lived")
 	if not dummy.is_region_severed(&"head"):
 		_fails.append("head_t2 head stayed on")
+	if not dummy.is_ragdoll_active():
+		_fails.append("head_t2 kill left the body standing")
 	var head_pools := _pools(blood)
-	# The kill lays a pool under the body. Within 0.85 m of the arm pool it
-	# reuses that pool instead of adding a second one.
-	if head_pools < maxi(arm_pools, 1):
-		_fails.append("head_t2 kill left no floor pool")
+	# The kill owns a pool. A landing inside the sever's neighborhood reuses
+	# that pool instead of laying a second one.
+	if head_pools < 1 or head_pools > arm_pools + 1:
+		_fails.append("head_t2 pools=%d after arm pools=%d" % [head_pools, arm_pools])
+	if _gibs(dummy) != 4:
+		_fails.append("head_t2 gibs=%d, the kill adds the head to the chunk and the elbow chain" % _gibs(dummy))
 	await _frames(host, 45)
 	_snap(dummy, blood, "serious_t47", severed_regions)
 	if float(blood.get("_bleed_time_left")) <= 0.0:
@@ -155,6 +179,13 @@ func run(host: Node) -> bool:
 	if _wounds(dummy) != 0:
 		_fails.append("reset left wounds")
 
+	await _trial_fan(host, room, dummy, blood, severed_regions)
+	await _trial_step(host, room, dummy, blood, severed_regions)
+	await _trial_wall(host, dummy, blood, severed_regions)
+	await _trial_growth(host, dummy, blood)
+	await _trial_evict(host, dummy, blood, severed_regions)
+	await _trial_sever_cap(host, dummy, blood)
+
 	if _fails.is_empty():
 		print("BLOOD PRESENTATION OK")
 		return true
@@ -162,6 +193,201 @@ func run(host: Node) -> bool:
 		print("  FAIL: %s" % reason)
 	print("BLOOD PRESENTATION FAILED")
 	return false
+
+
+func _trial_fan(
+	host: Node, room: Node, dummy: GoreDummy, blood: Node, severed_regions: Array[String]
+) -> void:
+	await _fresh(host, room, dummy)
+	var spine := _bone(dummy, &"Spine1")
+	for offset in [Vector3.ZERO, Vector3(1.5, 0.0, 0.0), Vector3(-1.5, 0.0, 0.2)]:
+		_shot(dummy, spine + offset, Vector3(0, 0, 1), Vector3(0, 0, -1), 8.0, &"torso", &"Spine1")
+	await _frames(host, 2)
+	_snap(dummy, blood, "fan", severed_regions)
+	if _pools(blood) != 0:
+		_fails.append("fan laid a floor pool")
+	if _emitters(blood) != 3:
+		_fails.append("fan emitters=%d, landings 1.5 m apart stay separate" % _emitters(blood))
+	if _gibs(dummy) != 0 or dummy.is_region_severed(&"torso"):
+		_fails.append("fan became a sever")
+
+
+func _trial_step(
+	host: Node, room: Node, dummy: GoreDummy, blood: Node, severed_regions: Array[String]
+) -> void:
+	await _fresh(host, room, dummy)
+	var step := _make_step()
+	room.add_child(step)
+	await _frames(host, 2)
+	blood.spawn_pool_below(Vector3(2.40, 1.2, 2.5))
+	blood.spawn_pool_below(Vector3(2.65, 1.2, 2.5))
+	await _frames(host, 2)
+	_snap(dummy, blood, "step", severed_regions)
+	var heights := _pool_heights(blood)
+	print("BLOOD step_heights=%s" % str(heights))
+	var separated := heights.size() >= 2 and absf(float(heights[0]) - float(heights[1])) > 0.12
+	if _pools(blood) < 2 or not separated:
+		_fails.append("step merged pools heights=%s" % str(heights))
+	step.queue_free()
+	await _frames(host, 1)
+
+
+func _trial_wall(
+	host: Node, dummy: GoreDummy, blood: Node, severed_regions: Array[String]
+) -> void:
+	dummy.reset_dummy()
+	await _frames(host, 2)
+	blood.spawn_pool_below(Vector3(4.0, 1.2, 4.0))
+	blood.spawn_world_splat(Vector3(4.05, 0.6, 4.0), Vector3.RIGHT, 0.45, Vector3.RIGHT)
+	await _frames(host, 2)
+	_snap(dummy, blood, "wall", severed_regions)
+	if _pools(blood) != 1 or int(blood.call("active_decal_count")) < 2:
+		_fails.append("wall splat merged into the floor pool")
+
+
+func _trial_growth(host: Node, dummy: GoreDummy, blood: Node) -> void:
+	dummy.reset_dummy()
+	await _frames(host, 2)
+	for _i in 40:
+		blood.spawn_pool_below(Vector3(0.0, 1.2, 0.0))
+	await _frames(host, 1)
+	var pool := _first_pool(blood)
+	var scale := 0.0
+	if pool != null:
+		scale = maxf(pool.scale.x, pool.scale.y)
+	var cap := float(blood.get("blood_pool_size")) * 1.35
+	print("BLOOD growth pools=%d scale=%.4f cap=%.4f" % [_pools(blood), scale, cap])
+	if _pools(blood) != 1 or scale > cap + 0.001:
+		_fails.append("growth pools=%d scale=%.4f cap=%.4f" % [_pools(blood), scale, cap])
+
+
+func _trial_evict(
+	host: Node, dummy: GoreDummy, blood: Node, severed_regions: Array[String]
+) -> void:
+	dummy.reset_dummy()
+	await _frames(host, 2)
+	var cap := int(blood.get("max_blood_decals"))
+	blood.set("max_blood_decals", 1)
+	blood.spawn_pool_below(Vector3(-4.0, 1.2, -4.0))
+	await _frames(host, 1)
+	var first := _first_pool(blood)
+	if first == null:
+		blood.set("max_blood_decals", cap)
+		_fails.append("evict did not spawn the first pool")
+		return
+	var scale_before := first.scale
+	blood.spawn_pool_below(Vector3(4.0, 1.2, 4.0))
+	await _frames(host, 1)
+	var retired := first.is_retiring()
+	var scale_held := first.scale.is_equal_approx(scale_before)
+	blood.spawn_pool_below(Vector3(-4.0, 1.2, -4.0))
+	await _frames(host, 1)
+	_snap(dummy, blood, "evict", severed_regions)
+	if not retired or not first.is_retiring() or not scale_held:
+		_fails.append("a retired pool was revived")
+	blood.set("max_blood_decals", cap)
+	dummy.reset_dummy()
+	await _frames(host, 2)
+	if _pools(blood) != 0 or _fading(blood) != 0 or _emitters(blood) != 0:
+		_fails.append("evict reset left a pool or a fading decal")
+
+
+## Living arm sever, then 40 floor pools outside the merge radius, cap 32.
+## The sever pool stays in both lists and is not retiring.
+func _trial_sever_cap(host: Node, dummy: GoreDummy, blood: Node) -> void:
+	var room: Node = host.get("room")
+	await _fresh(host, room, dummy)
+	var cap := int(blood.get("max_blood_decals"))
+	_shot(
+		dummy, _bone(dummy, &"LeftArm"), Vector3(1, 0, 0), Vector3(1, 0, 0),
+		ARM_DAMAGE, &"left_arm", &"LeftArm"
+	)
+	await _frames(host, 2)
+	var accent: GoreDecal = null
+	for node in blood.get_children():
+		var decal := node as GoreDecal
+		if decal != null and decal.has_meta(&"sever_accent") and bool(decal.get_meta(&"sever_accent")):
+			accent = decal
+			break
+	if accent == null:
+		blood.set("max_blood_decals", cap)
+		_fails.append("sever cap found no sever pool")
+		return
+	blood.set("max_blood_decals", 32)
+	var spawned := 0
+	for x in range(-8, 10, 2):
+		for z in range(-8, 10, 2):
+			var point := Vector3(float(x), 1.2, float(z))
+			var flat := Vector2(point.x - accent.global_position.x, point.z - accent.global_position.z)
+			if flat.length() < 1.2:
+				continue
+			blood.spawn_pool_below(point)
+			spawned += 1
+			if spawned >= 40:
+				break
+		if spawned >= 40:
+			break
+	var active: Array = blood.get("_active_decals")
+	var pools: Array = blood.get("_pool_decals")
+	var in_active := active.has(accent)
+	var in_pools := pools.has(accent)
+	print(
+		"BLOOD sever_cap spawned=%d retiring=%s in_active=%s in_pools=%s active=%d pools=%d"
+		% [spawned, str(accent.is_retiring()), str(in_active), str(in_pools), active.size(), pools.size()]
+	)
+	if (
+		spawned != 40
+		or accent.is_retiring()
+		or not in_active
+		or not in_pools
+		or active.size() != 32
+		or pools.size() != 32
+	):
+		_fails.append("the sever pool left the cap")
+	blood.set("max_blood_decals", cap)
+	dummy.reset_dummy()
+	await _frames(host, 1)
+
+
+func _fresh(host: Node, room: Node, dummy: GoreDummy) -> void:
+	dummy.position = Vector3.ZERO
+	if room != null and room.has_method("reset_lab"):
+		room.call("reset_lab")
+	await _frames(host, 3)
+	dummy.seed_run(SEED)
+
+
+func _make_step() -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = "PresentationStep"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	# Top at 0.28 m. The neighbor is 0.25 m away, inside the 0.85 m radius
+	# and above the 0.12 m step separation.
+	box.size = Vector3(0.30, 0.28, 0.80)
+	shape.shape = box
+	body.add_child(shape)
+	body.position = Vector3(2.65, 0.14, 2.5)
+	return body
+
+
+func _pool_heights(blood: Node) -> Array:
+	var heights: Array = []
+	for node in blood.get_children():
+		var decal := node as GoreDecal
+		if decal != null and float(decal.get("_grow_seconds")) > 1.0 and not decal.is_retiring():
+			heights.append(snappedf(decal.global_position.y, 0.001))
+	return heights
+
+
+func _first_pool(blood: Node) -> GoreDecal:
+	for node in blood.get_children():
+		var decal := node as GoreDecal
+		if decal != null and float(decal.get("_grow_seconds")) > 1.0:
+			return decal
+	return null
 
 
 func _on_severed(region: StringName, log: Array[String]) -> void:

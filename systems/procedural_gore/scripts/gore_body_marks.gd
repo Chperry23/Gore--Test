@@ -171,7 +171,7 @@ func add_sever_marks(
 	var stain_world_radius := world_radius * 1.25
 	if stain_radius > 0.0:
 		stain_world_radius = stain_radius
-	var stain := _add_bone_mark(
+	_add_bone_mark(
 		skeleton,
 		pose_provider,
 		attachment_bone,
@@ -184,12 +184,8 @@ func add_sever_marks(
 		_sever_stain_mesh,
 		max_marks
 	)
-	# A flat ring around any stump reads as a floating hoop from the player's
-	# low camera, not as a cut: at the neck it looked like a collar, at a
-	# shoulder like a necklace. Keep the mark in the seeded budget (the guard
-	# baselines count it) but suppress every one; the fitted cap is the cut.
-	if stain != null:
-		stain.visible = false
+	# The stain stays on the stump at the cap radius. The fitted cap is the
+	# opening; the stain is the blood on the body that stayed.
 	if region != &"head" or torso_idx < 0:
 		return
 	var torso_world := (

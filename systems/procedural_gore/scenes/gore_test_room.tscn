@@ -313,7 +313,7 @@ theme_override_colors/font_color = Color(0.84, 0.84, 0.82, 1)
 theme_override_font_sizes/font_size = 13
 text = "WASD  move     SPACE  jump     CTRL  crouch     ESC  release cursor     H  hide panel
 LMB  fire    1-4  weapons    5-8  gore    E  take the rack gun under the crosshair
-G  gib burst     R  reset ragdoll and the rack"
+G  gib burst     R  reset     V  cycle gore style"
 
 [node name="GoreTitle" type="Label" parent="HUD/Root/Help/HelpText"]
 layout_mode = 2
@@ -325,11 +325,11 @@ text = "GORE  5-8"
 layout_mode = 2
 theme_override_colors/font_color = Color(0.66, 0.68, 0.72, 1)
 theme_override_font_sizes/font_size = 12
-text = "5 CURRENT — a hit is a puff and a wound. A floor pool starts when a limb leaves or the target dies.
-6 LEFT 4 DEAD — at most two holes open the shirt and show the organs. Blood stays on the body until a kill.
-7 HAPPY WHEELS — a big break spews and the piece flops. Shoot that piece again and it breaks further.
-8 TANKY — the target stays up, and a limb stays on, until it has taken much more than one shot.
-R keeps the gore you picked. The name sits under the weapon."
+text = "5 CURRENT — a hit is a puff and a wound. A cut opens the shirt, hinges the limb and lays the floor pool.
+6 LEFT 4 DEAD — the shirt opens and shows the seated organs. No loose debris.
+7 HAPPY WHEELS — a break spews and the pieces flop. Shoot a loose piece and it breaks further.
+8 TANKY — sprays rip the shirt open. A limb stays on until a close blast.
+V cycles the same four. R keeps the gore you picked. The name sits under the weapon."
 
 [node name="Weapon" type="Label" parent="HUD/Root"]
 layout_mode = 1

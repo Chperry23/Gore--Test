@@ -21,6 +21,17 @@ signal trail_mark(position: Vector3, normal: Vector3, splat_size: float)
 ## Set by the spawner from the run RNG before the node enters the tree. A
 ## negative value falls back to entropy for a gib created outside the gore path.
 @export var trail_phase: float = -1.0
+## Held in the chest cavity. A seated organ follows the spine and does not
+## take bullet hits until a later shot or a blast pulls it free.
+var seated := false
+var gore_owner: GoreDummy
+## Elbow or knee half. Layer 4 is every meat chip; this bit is the only gib
+## layer the projectile adds on top of the gun mask, so a round does not stick
+## in a chip. Godot 4.7 has no break force, so the second shot frees the hinge.
+const CHAIN_LAYER := 32
+var chain_body := false
+var chain_hinge: HingeJoint3D
+var chain_partner: GoreGib
 
 ## A gib may never be drawn inside the floor. Godot's solver resolves a deep
 ## impact penetration on the *next* step, which is one rendered frame of a chunk
@@ -65,10 +76,20 @@ func get_hull_world_points() -> PackedVector3Array:
 
 
 func _ready() -> void:
-	collision_layer = 4
-	# Gibs collide with the room and other gibs, but not with the ragdoll they
-	# came from; otherwise a severed head can get wedged on the neck stump.
-	collision_mask = 1 | 4
+	if seated:
+		collision_layer = 0
+		collision_mask = 0
+		freeze = true
+		freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+		gravity_scale = 0.0
+	elif chain_body:
+		collision_layer = CHAIN_LAYER
+		collision_mask = 1 | CHAIN_LAYER
+	else:
+		collision_layer = 4
+		# Gibs collide with the room and other gibs, but not with the ragdoll they
+		# came from; otherwise a severed head can get wedged on the neck stump.
+		collision_mask = 1 | 4
 	contact_monitor = true
 	max_contacts_reported = 2
 	# Continuous CD is required: a 3.5 cm sliver leaves at up to 8 m/s, which is
@@ -94,6 +115,59 @@ func _ready() -> void:
 			_hull_points = (collision.shape as ConvexPolygonShape3D).points
 		elif collision.shape is SphereShape3D:
 			_hull_sphere = (collision.shape as SphereShape3D).radius
+
+
+## A bullet hit on a chain half. Chips and seated meshes ignore it. The hinge
+## is freed here because Joint3D has no break-force property.
+func receive_shot(
+	hit_position: Vector3, hit_normal: Vector3, direction: Vector3, damage: float
+) -> void:
+	if seated or not chain_body:
+		return
+	break_hinge(hit_position, hit_normal, direction, damage)
+
+
+## Drops the elbow or knee and sends this half off at the sever launch, never
+## faster than the push cap. Blood is an impact puff, not a sever burst.
+func break_hinge(
+	hit_position: Vector3, hit_normal: Vector3, direction: Vector3, damage: float
+) -> void:
+	if chain_hinge == null or not is_instance_valid(chain_hinge):
+		return
+	if gore_owner == null or not is_instance_valid(gore_owner):
+		return
+	var hinge := chain_hinge
+	chain_hinge = null
+	if chain_partner != null and is_instance_valid(chain_partner):
+		chain_partner.chain_hinge = null
+		chain_partner.chain_partner = null
+	chain_partner = null
+	hinge.queue_free()
+	var shot := direction
+	if shot.length_squared() < 0.000001:
+		shot = Vector3.FORWARD
+	shot = shot.normalized()
+	var speed := minf(gore_owner.sever_launch_speed(), gore_owner.max_push_speed)
+	linear_velocity = shot * speed
+	var spin := shot.cross(Vector3.UP)
+	if spin.length_squared() < 0.0001:
+		spin = Vector3.RIGHT
+	var spin_cap := gore_owner.max_push_spin
+	angular_velocity = spin.normalized() * minf(1.2, spin_cap)
+	sleeping = false
+	if gore_owner.blood:
+		gore_owner.blood.spawn_impact(hit_position, hit_normal, shot, damage, false, true)
+
+
+## Leave the cavity at a short speed. This is a pull, not a launch.
+func pull_free(velocity: Vector3) -> void:
+	seated = false
+	freeze = false
+	gravity_scale = 1.0
+	collision_layer = 4
+	collision_mask = 1 | 4
+	linear_velocity = velocity
+	angular_velocity = Vector3(0.25, 0.1, 0.2)
 
 
 func _physics_process(delta: float) -> void:

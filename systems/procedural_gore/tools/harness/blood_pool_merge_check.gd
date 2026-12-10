@@ -140,7 +140,7 @@ func _trial_arm(room: Node, dummy: GoreDummy) -> bool:
 		_near(dummy.get_total_health(), before - 76.0)
 		and dummy.is_region_severed(&"left_arm")
 		and not dummy.is_region_severed(&"head")
-		and dummy.is_ragdoll_active()
+		and not dummy.is_ragdoll_active()
 		and _kills == 0
 		and _severs.size() == 1
 		and _severs[0] == "left_arm"
@@ -148,7 +148,7 @@ func _trial_arm(room: Node, dummy: GoreDummy) -> bool:
 		and int(counts["caps"]) >= 1
 	)
 	if not ok:
-		print("  FAIL: arm sever must drop one capped limb and leave the guard alive")
+		print("  FAIL: arm sever must drop one capped limb and leave the guard standing")
 	return ok
 
 

@@ -55,6 +55,14 @@ var sheet_dir := ""
 var sheet_rows: Array = []
 var sheet_seq := 0
 var sheet_render := false
+var _film_dir := ""
+var _film_index := 0
+var _film_focus := Vector3.ZERO
+var _film_weighted := false
+var _film_close := false
+var _film_on_organs := false
+var _film_offset := Vector3.ZERO
+var _film_view := Vector3(0.45, 0.18, 0.85)
 
 
 
@@ -134,7 +142,7 @@ func _physics_process(_delta: float) -> void:
 			custom_started = true
 			_run_weapon_mode()
 		return
-	if mode == "neck" or mode == "cap" or mode == "attach" or mode == "torso" or mode == "pieces" or mode == "parts" or mode == "parts_view" or mode == "outside" or mode == "rack" or mode == "gun" or mode == "weapons" or mode == "standoff" or mode == "wall" or mode == "joints" or mode == "impulse" or mode == "reaction" 	or mode == "ai" or mode == "rig" or mode == "fpbody" or mode == "bake" or mode == "sheet" or mode == "movie" or mode == "blood-presentation" or mode == "blood-pools":
+	if mode == "neck" or mode == "cap" or mode == "attach" or mode == "torso" or mode == "pieces" or mode == "parts" or mode == "parts_view" or mode == "outside" or mode == "rack" or mode == "gun" or mode == "weapons" or mode == "standoff" or mode == "wall" or mode == "joints" or mode == "impulse" or mode == "reaction" 	or mode == "ai" or mode == "rig" or mode == "fpbody" or mode == "bake" or mode == "sheet" or mode == "movie" or mode == "blood-presentation" or mode == "blood-pools" or mode == "read" or mode == "styles" or mode == "tanky":
 		if frame >= 3 and not custom_started:
 			custom_started = true
 			_run_weapon_mode()
@@ -471,6 +479,12 @@ func _run_weapon_mode() -> void:
 		).new()
 		add_child(blood_probe)
 		failed = not await blood_probe.run(self)
+	elif mode == "read":
+		failed = not (await _probe_read())
+	elif mode == "styles":
+		failed = not (await _probe_styles())
+	elif mode == "tanky":
+		failed = not (await _probe_tanky())
 	elif mode == "blood-pools":
 		failed = not (await _check_blood_pools())
 	else:
@@ -738,14 +752,20 @@ func _check_weapons() -> bool:
 				if blast_body != null:
 					blast_distance = blast_body.global_position.distance_to(dummy.global_position)
 			print("  grenade blast_distance=%.2f" % blast_distance)
+			var grenade_ragdoll := bool(dummy.call("is_ragdoll_active"))
 			var max_body_speed := 0.0
 			var pushed_bodies: Dictionary = dummy.get("_physical_bones")
 			for key in pushed_bodies.keys():
 				var body := pushed_bodies[key] as RigidBody3D
 				if body != null and is_instance_valid(body):
 					max_body_speed = maxf(max_body_speed, body.linear_velocity.length())
-			print("  grenade push max_body_speed=%.3f" % max_body_speed)
-			if max_body_speed < 0.25:
+			print(
+				"  grenade push max_body_speed=%.3f ragdoll=%s"
+				% [max_body_speed, str(grenade_ragdoll)]
+			)
+			# A blast hits the closest region once. A hit that leaves him
+			# standing has no ragdoll to push. A hit that drops him still has to.
+			if grenade_ragdoll and max_body_speed < 0.25:
 				ok = false
 				print("  FAIL: the grenade blast did not push the ragdoll")
 			var grenade_thump := bool(arsenal.call("get_active_gun").has_thump())
@@ -2233,6 +2253,497 @@ func _probe_attach() -> bool:
 ## `check cap` gates the three mechanisms the neck artifact plan names: no meat
 ## core above the sever plane, a dish sized from the real cut loop, and a gib
 ## that does not carry the collar below the plane.
+## One short clip per style: a few shots, a sever, a kill, and a follow-up
+## that breaks a detached piece. The harness calls `set_gore_style` directly.
+func _probe_styles() -> bool:
+	var body := dummy as GoreDummy
+	if body == null or room == null:
+		print("STYLES FAILED: no dummy")
+		return false
+	var controller := room.get_node_or_null("GoreAi")
+	if controller != null:
+		controller.set_physics_process(false)
+	var media := "/cursor/stores/bc-d604ef8f-a744-4182-89c0-383455bf2841/media"
+	DirAccess.make_dir_recursive_absolute(media)
+	var rows: Array = [
+		[&"current", "gore-style-current.mp4"],
+		[&"happy_wheels", "gore-style-happy-wheels.mp4"],
+		[&"left4dead", "gore-style-left4dead.mp4"],
+	]
+	for row in rows:
+		if not await _film_style(body, media, StringName(row[0]), String(row[1])):
+			return false
+	print("STYLE_VIDEOS_DONE")
+	return true
+
+
+## One MAC-10 spray on the tanky guard: outer scraps and blood, no sever.
+func _probe_tanky() -> bool:
+	var body := dummy as GoreDummy
+	if body == null or room == null:
+		print("TANKY FAILED: no dummy")
+		return false
+	var controller := room.get_node_or_null("GoreAi")
+	if controller != null:
+		controller.set_physics_process(false)
+	var media := "/cursor/stores/bc-d604ef8f-a744-4182-89c0-383455bf2841/media"
+	DirAccess.make_dir_recursive_absolute(media)
+	body.set_gore_style(&"tanky")
+	room.call("reset_lab")
+	await _wait_physics_frames(4)
+	body.seed_run(20261202)
+	_film_dir = "/tmp/gore-style-film/tanky"
+	DirAccess.make_dir_recursive_absolute(_film_dir)
+	var old := DirAccess.open(_film_dir)
+	if old != null:
+		for prior in old.get_files():
+			DirAccess.remove_absolute(_film_dir.path_join(prior))
+	_film_index = 0
+	_film_weighted = true
+	_film_close = false
+	_film_on_organs = false
+	_film_focus = _sheet_bone(&"Spine1")
+	_film_offset = Vector3(0.58, 0.28, 0.72)
+	var player := room.get("player") as Node3D
+	if player != null:
+		player.visible = false
+	room.call("equip_weapon", 3)
+	_film_view = Vector3(0.55, 0.12, 0.95)
+	print("STYLE %s" % body.style_label())
+	await _film_frames(10)
+	var fired := 0
+	var step := 0
+	# One MAC-10 cadence: a round every few physics frames, not every captured frame.
+	# Walk the burst across the shirt so the bites do not stack into one hole.
+	var spots: Array[Vector3] = [
+		Vector3(-0.09, 0.12, 0.04),
+		Vector3(0.00, 0.16, 0.04),
+		Vector3(0.09, 0.12, 0.04),
+		Vector3(-0.11, 0.04, 0.04),
+		Vector3(0.02, 0.05, 0.04),
+		Vector3(0.11, 0.03, 0.04),
+		Vector3(-0.07, -0.06, 0.04),
+		Vector3(0.04, -0.07, 0.04),
+		Vector3(0.10, -0.04, 0.04),
+		Vector3(-0.04, 0.20, 0.03),
+		Vector3(0.07, -0.13, 0.03),
+		Vector3(-0.12, -0.01, 0.04),
+	]
+	while fired < 22 and step < 160:
+		var chest := _sheet_bone(&"Spine1")
+		_film_focus = chest
+		var spot: Vector3 = spots[fired % spots.size()]
+		if step % 4 == 0 and _tanky_spray(chest + spot):
+			fired += 1
+		await _film_frames(1)
+		step += 1
+	await _film_frames(32)
+	var out := media.path_join("gore-style-tanky.mp4")
+	var encoded := _encode_film(out)
+	var heart := body.find_child("OrganShell_Heart", true, false) as Node3D
+	var heart_visible := heart != null and heart.visible
+	var severed_names: PackedStringArray = []
+	for region in ["head", "left_arm", "right_arm", "left_leg", "right_leg"]:
+		if body.is_region_severed(StringName(region)):
+			severed_names.append(region)
+	var wound_n := 0
+	var wound_list: Variant = body.get("_wounds")
+	if wound_list is Array:
+		wound_n = (wound_list as Array).size()
+	print(
+		"TANKY frames=%d fired=%d health=%.0f dead=%s severed=%s gibs=%d bites=%d heart=%s video=%s"
+		% [
+			_film_index, fired, body.get_total_health(), str(bool(body.get("_dead"))),
+			",".join(severed_names), _sheet_gib_count(), wound_n, str(heart_visible), str(encoded),
+		]
+	)
+	if wound_n < 8:
+		print("TANKY FAILED: the shirt did not keep enough openings")
+		return false
+	if severed_names.size() > 0 or bool(body.get("_dead")) or heart_visible:
+		print("TANKY FAILED: spray severed, killed, or showed an organ")
+		return false
+	if _sheet_gib_count() < 4:
+		print("TANKY FAILED: spray did not strip outer scraps")
+		return false
+	return encoded
+
+
+func _tanky_spray(point: Vector3) -> bool:
+	var player := room.get("player") as Node3D
+	var arsenal = room.get("arsenal")
+	if player == null or arsenal == null:
+		return false
+	var view := _film_view.normalized()
+	player.global_position = point + view * 1.7 + Vector3(0.0, 0.15, 0.0)
+	player.look_at(Vector3(point.x, player.global_position.y, point.z), Vector3.UP)
+	var player_cam := player.get("camera") as Camera3D
+	if player_cam != null:
+		player_cam.look_at(point, Vector3.UP)
+	return bool(arsenal.call("try_fire"))
+
+
+func _film_style(body: GoreDummy, media: String, style: StringName, file_name: String) -> bool:
+	body.set_gore_style(style)
+	room.call("reset_lab")
+	await _wait_physics_frames(4)
+	body.seed_run(20261202)
+	_film_dir = "/tmp/gore-style-film/" + String(style)
+	DirAccess.make_dir_recursive_absolute(_film_dir)
+	var old := DirAccess.open(_film_dir)
+	if old != null:
+		for prior in old.get_files():
+			DirAccess.remove_absolute(_film_dir.path_join(prior))
+	_film_index = 0
+	_film_weighted = false
+	_film_close = false
+	_film_on_organs = false
+	_film_focus = Vector3.ZERO
+	_film_offset = Vector3.ZERO
+	var player := room.get("player") as Node3D
+	if player != null:
+		player.visible = false
+	print("STYLE %s" % body.style_label())
+	await _film_frames(12)
+	# Shots, then the seated organs through the shirt hole, then the sever,
+	# then the elbow coming apart, then the kill. The kill is last so the
+	# cavity is still on the body for the organ hold.
+	# Outside the chest, on the camera side. The wound snaps to the nearest
+	# shirt vertex, so the hole faces the lens.
+	_film_view = Vector3(0.45, 0.18, 0.85)
+	var shirt := _film_view.normalized() * 0.22
+	var view := _film_view.normalized()
+	_style_hit(body, &"torso", &"Spine1", view, -view, 40.0, shirt)
+	await _film_frames(16)
+	if style != &"happy_wheels":
+		_style_hit(
+			body, &"torso", &"Spine1", view, -view, 40.0,
+			shirt + Vector3(0.06, 0.04, 0.0)
+		)
+		await _film_frames(16)
+	_film_focus = _sheet_bone(&"Spine1")
+	_film_weighted = true
+	_film_close = true
+	_film_on_organs = true
+	await _film_frames(28)
+	_film_on_organs = false
+	_film_close = false
+	_style_hit(body, &"left_arm", &"LeftArm", Vector3(1, 0, 0), Vector3(1, 0, 0), 90.0)
+	await _film_frames(28)
+	await _film_break_piece(body)
+	_film_close = false
+	_film_weighted = true
+	_film_focus = _sheet_body_center()
+	if style == &"happy_wheels":
+		_style_hit(body, &"torso", &"Spine1", view, -view, 40.0, shirt)
+		await _film_frames(12)
+		_style_hit(body, &"torso", &"Spine1", view, -view, 40.0, shirt)
+	else:
+		_style_hit(body, &"head", &"Head", Vector3(0, 1, 0), Vector3(0, -0.15, -1).normalized(), 90.0)
+	await _film_frames(40)
+	var out := media.path_join(file_name)
+	var encoded := _encode_film(out)
+	print(
+		"STYLE %s frames=%d health=%.0f dead=%s gibs=%d seated=%d video=%s"
+		% [
+			body.style_label(), _film_index, body.get_total_health(),
+			str(bool(body.get("_dead"))), _sheet_gib_count(),
+			body.get("_seated_organs").size() if body.get("_seated_organs") is Array else -1,
+			str(encoded),
+		]
+	)
+	return encoded
+
+
+func _style_hit(
+	body: GoreDummy,
+	region: StringName,
+	bone: StringName,
+	normal: Vector3,
+	direction: Vector3,
+	damage: float,
+	surface := Vector3.ZERO
+) -> void:
+	# A torso shot is on the shirt, not the spine origin. The hole is only a
+	# few centimetres deep, so a centre hit would never reach the cloth.
+	body.apply_shot(
+		_sheet_bone(bone) + surface, normal, direction, damage, 7.4, region, bone, false
+	)
+
+
+func _film_break_piece(body: GoreDummy) -> void:
+	var piece := _style_loose_piece()
+	if piece == null:
+		print("STYLE break skipped: no loose piece")
+		await _film_frames(12)
+		return
+	_film_focus = piece.global_position
+	_film_weighted = true
+	_film_close = true
+	_film_on_organs = false
+	await _film_frames(8)
+	_style_fire_at(piece.global_position)
+	await _film_frames(16)
+	if is_instance_valid(piece) and not piece.has_meta(&"breaking"):
+		piece.receive_shot(
+			piece.global_position, Vector3(0, 0, 1), Vector3(0, 0, -1), 40.0
+		)
+	await _film_frames(48)
+	if body != null:
+		pass
+
+
+func _style_fire_at(point: Vector3) -> void:
+	var player := room.get("player") as Node3D
+	var arsenal = room.get("arsenal")
+	if player == null or arsenal == null:
+		return
+	room.call("equip_weapon", 0)
+	player.global_position = point + Vector3(0.15, 0.35, 1.55)
+	player.look_at(Vector3(point.x, player.global_position.y, point.z), Vector3.UP)
+	var player_cam := player.get("camera") as Camera3D
+	if player_cam != null:
+		player_cam.look_at(point, Vector3.UP)
+	arsenal.call("try_fire")
+
+
+func _style_loose_piece() -> GoreGib:
+	var roots: Array[Node] = [dummy]
+	var debris = dummy.get("debris_root")
+	if debris is Node:
+		roots.append(debris)
+	var fallback: GoreGib = null
+	for root in roots:
+		for child in root.get_children():
+			var gib := child as GoreGib
+			if gib == null or gib.seated or not gib.chain_body:
+				continue
+			if gib.chain_hinge != null and is_instance_valid(gib.chain_hinge):
+				return gib
+			fallback = gib
+	return fallback
+
+
+func _film_frames(count: int) -> void:
+	for i in count:
+		var focus := _sheet_body_center()
+		if _film_close:
+			focus = _film_focus
+		elif _film_weighted:
+			focus = focus.lerp(_film_focus, 0.72)
+		if _film_on_organs:
+			var heart := dummy.find_child("OrganShell_Heart", true, false) as Node3D
+			if heart != null and is_instance_valid(heart) and heart.visible:
+				focus = heart.global_position
+		var offset := Vector3(1.7, 1.05, 2.1)
+		if _film_offset != Vector3.ZERO:
+			offset = _film_offset
+		if _film_on_organs:
+			offset = _film_view.normalized() * 0.42
+		elif _film_close:
+			offset = Vector3(0.42, 0.34, 0.5)
+		cam.global_position = focus + offset
+		cam.look_at(focus, Vector3.UP)
+		cam.make_current()
+		await get_tree().physics_frame
+		await RenderingServer.frame_post_draw
+		var image := get_viewport().get_texture().get_image()
+		image.save_jpg("%s/f_%04d.jpg" % [_film_dir, _film_index], 0.82)
+		_film_index += 1
+
+
+func _encode_film(out_path: String) -> bool:
+	if _film_index < 8:
+		print("STYLE encode skipped, frames=%d" % _film_index)
+		return false
+	var code := OS.execute(
+		"ffmpeg",
+		[
+			"-y", "-framerate", "20", "-i", _film_dir.path_join("f_%04d.jpg"),
+			"-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", "20", out_path,
+		]
+	)
+	return code == 0 and FileAccess.file_exists(out_path)
+
+
+## Four stills of the read: a standing rifle wound, one shotgun impact, one
+## capped arm, and a kill that has dropped the body. The burst is not in this
+## set. A normal shot does not call it.
+func _probe_read() -> bool:
+	var body := dummy as GoreDummy
+	if body == null or room == null:
+		print("READ FAILED: no dummy")
+		return false
+	var controller := room.get_node_or_null("GoreAi")
+	if controller != null:
+		controller.set_physics_process(false)
+	var media := "/cursor/stores/bc-d604ef8f-a744-4182-89c0-383455bf2841/media"
+	DirAccess.make_dir_recursive_absolute(media)
+	room.call("reset_lab")
+	await _wait_physics_frames(4)
+	body.seed_run(20261202)
+	body.apply_shot(
+		_sheet_bone(&"Spine1"), Vector3(0, 0, 1), Vector3(0, 0, -1),
+		40.0, 7.4, &"torso", &"Spine1", false
+	)
+	await _wait_physics_frames(4)
+	print(
+		"READ rifle health=%.0f ragdoll=%s gibs=%d"
+		% [body.get_total_health(), str(body.is_ragdoll_active()), _sheet_gib_count()]
+	)
+	await _read_shot(media, "gore-rifle.png", _sheet_bone(&"Spine1"), Vector3(0.85, 0.28, 1.35))
+	room.call("reset_lab")
+	await _wait_physics_frames(4)
+	body.seed_run(20261202)
+	body.apply_shot(
+		_sheet_bone(&"LeftArm"), Vector3(1, 0, 0), Vector3(1, 0, 0),
+		90.0, 7.4, &"left_arm", &"LeftArm", false
+	)
+	await _wait_physics_frames(20)
+	print(
+		"READ arm health=%.0f ragdoll=%s severed=%s gibs=%d"
+		% [
+			body.get_total_health(), str(body.is_ragdoll_active()),
+			str(body.is_region_severed(&"left_arm")), _sheet_gib_count(),
+		]
+	)
+	await _read_shot(media, "gore-arm-sever.png", _sheet_bone(&"Spine1"), Vector3(1.15, 0.35, 1.55))
+	room.call("reset_lab")
+	await _wait_physics_frames(4)
+	body.seed_run(20261202)
+	body.apply_shot(
+		_sheet_bone(&"Head"), Vector3(0, 1, 0), Vector3(0, -0.15, -1).normalized(),
+		90.0, 7.4, &"head", &"Head", false
+	)
+	await _wait_physics_frames(18)
+	print(
+		"READ head health=%.0f dead=%s ragdoll=%s gibs=%d"
+		% [
+			body.get_total_health(), str(bool(body.get("_dead"))),
+			str(body.is_ragdoll_active()), _sheet_gib_count(),
+		]
+	)
+	# Frame the neck on the body. The flying head is the disc; hide it for
+	# this still so the capped stump is the subject.
+	var neck := _sheet_socket(&"head")
+	var head_gib := _sheet_region_gib_node(&"head")
+	if head_gib != null:
+		head_gib.visible = false
+	await _read_shot(media, "gore-head-kill.png", neck, Vector3(0.55, 0.22, 0.95))
+	if head_gib != null:
+		head_gib.visible = true
+	room.call("reset_lab")
+	await _wait_physics_frames(4)
+	body.seed_run(20261202)
+	for _shot_index in 5:
+		body.apply_shot(
+			_sheet_bone(&"Spine1"), Vector3(0, 0, 1), Vector3(0, 0, -1),
+			40.0, 7.4, &"torso", &"Spine1", false
+		)
+	await _wait_physics_frames(28)
+	print(
+		"READ torso health=%.0f dead=%s ragdoll=%s severed=%s gibs=%d"
+		% [
+			body.get_total_health(), str(bool(body.get("_dead"))),
+			str(body.is_ragdoll_active()), str(body.is_region_severed(&"torso")),
+			_sheet_gib_count(),
+		]
+	)
+	await _read_shot(media, "gore-torso-kill.png", _sheet_body_center(), Vector3(2.2, 1.5, 2.8))
+	await _read_progression(media)
+	print("READ_STILLS_DONE")
+	return true
+
+
+## First hit, third hit, and an opened torso. Shots are spaced so each one
+## counts; a same-frame volley would stay a single hit.
+func _read_progression(media: String) -> void:
+	var body := dummy as GoreDummy
+	room.call("reset_lab")
+	await _wait_physics_frames(4)
+	body.seed_run(20261202)
+	body.apply_shot(
+		_sheet_bone(&"Spine1"), Vector3(0, 0, 1), Vector3(0, 0, -1),
+		40.0, 7.4, &"torso", &"Spine1", false
+	)
+	await _wait_physics_frames(6)
+	print(
+		"READ first health=%.0f ragdoll=%s gibs=%d"
+		% [body.get_total_health(), str(body.is_ragdoll_active()), _sheet_gib_count()]
+	)
+	await _read_shot(media, "gore-first-hit.png", _sheet_bone(&"Spine1"), Vector3(0.85, 0.28, 1.35))
+	for _shot_index in 2:
+		await _wait_physics_frames(4)
+		body.apply_shot(
+			_sheet_bone(&"Spine1"), Vector3(0, 0, 1), Vector3(0, 0, -1),
+			40.0, 7.4, &"torso", &"Spine1", false
+		)
+	await _wait_physics_frames(8)
+	print(
+		"READ third health=%.0f ragdoll=%s gibs=%d"
+		% [body.get_total_health(), str(body.is_ragdoll_active()), _sheet_gib_count()]
+	)
+	await _read_shot(media, "gore-third-hit.png", _sheet_bone(&"Spine1"), Vector3(0.9, 0.32, 1.4))
+	room.call("reset_lab")
+	await _wait_physics_frames(4)
+	body.seed_run(20261202)
+	for _shot_index in 5:
+		body.apply_shot(
+			_sheet_bone(&"Spine1"), Vector3(0, 0, 1), Vector3(0, 0, -1),
+			40.0, 7.4, &"torso", &"Spine1", false
+		)
+		await _wait_physics_frames(4)
+	await _wait_physics_frames(12)
+	print(
+		"READ opened health=%.0f dead=%s ragdoll=%s severed=%s gibs=%d"
+		% [
+			body.get_total_health(), str(bool(body.get("_dead"))),
+			str(body.is_ragdoll_active()), str(body.is_region_severed(&"torso")),
+			_sheet_gib_count(),
+		]
+	)
+	await _read_shot(media, "gore-opened-torso.png", _sheet_body_center(), Vector3(1.6, 0.9, 2.1))
+
+
+func _read_shotgun(media: String) -> void:
+	var body := dummy as GoreDummy
+	var player := room.get("player") as Node3D
+	var arsenal = room.get("arsenal")
+	if player == null or arsenal == null or body == null:
+		return
+	room.call("equip_weapon", 1)
+	await _wait_physics_frames(2)
+	player.set_physics_process(false)
+	player.set_process(false)
+	player.global_position = Vector3(0.0, 0.95, 4.2)
+	player.rotation = Vector3.ZERO
+	var player_cam := player.get("camera") as Camera3D
+	if player_cam == null:
+		return
+	# Abdomen, not the sternum: at 4.2 m the pump's spread reaches the neck.
+	player_cam.rotation.x = -0.12
+	player_cam.make_current()
+	await _wait_physics_frames(2)
+	seed(20261202)
+	arsenal.call("try_fire")
+	await _wait_physics_frames(6)
+	cam.make_current()
+	print(
+		"READ shotgun health=%.0f ragdoll=%s gibs=%d"
+		% [body.get_total_health(), str(body.is_ragdoll_active()), _sheet_gib_count()]
+	)
+	await _read_shot(media, "gore-shotgun.png", _sheet_body_center(), Vector3(1.7, 0.85, 2.5))
+	player.global_position = Vector3(0.0, 0.95, 8.0)
+	room.call("equip_weapon", 0)
+
+
+func _read_shot(directory: String, file_name: String, target: Vector3, offset: Vector3) -> void:
+	cam.global_position = target + offset
+	cam.look_at(target, Vector3.UP)
+	cam.make_current()
+	await _save_in(directory, file_name)
+
+
 ## One boot, one review sheet. A scripted timeline (alive, rifle hit, shotgun
 ## pattern, head sever, arm sever, burst, frag throw/blast, settled) shot from
 ## a fixed view table: a 3/4 wide, a close-up on the wound or socket, and an
@@ -3108,8 +3619,8 @@ func _probe_model() -> bool:
 
 
 ## `check reaction` gates the wound-before-ragdoll rule: a non-lethal hit
-## leaves the target standing with its injured clip playing, and a cut starts
-## the ragdoll within two frames.
+## leaves the target standing on the idle clip with a flinch on Spine1, and a
+## head cut starts the ragdoll within two frames.
 func _check_reaction() -> bool:
 	var body: GoreDummy = room.get("dummy")
 	if body == null:
@@ -3118,6 +3629,11 @@ func _check_reaction() -> bool:
 	room.call("reset_lab")
 	await _wait_physics_frames(3)
 	var before := float(body.call("get_total_health"))
+	var skeleton := body.get("skeleton") as Skeleton3D
+	var spine_idx := skeleton.find_bone("Spine1") if skeleton != null else -1
+	var before_rot := Quaternion.IDENTITY
+	if skeleton != null and spine_idx >= 0:
+		before_rot = skeleton.get_bone_pose_rotation(spine_idx)
 	var spine: Vector3 = body.call("physical_bone_position", &"Spine1")
 	body.call(
 		"apply_shot", spine, Vector3.FORWARD, Vector3.BACK, 20.0, 2.0,
@@ -3125,11 +3641,16 @@ func _check_reaction() -> bool:
 	)
 	await _wait_physics_frames(3)
 	var standing := not bool(body.call("is_ragdoll_active"))
-	var injured := _playing_clip(body, &"guard/injured_walk")
+	var idle_clip: StringName = body.get("idle_animation")
+	var idle := _idle_held(body, idle_clip)
+	var bent := false
+	if skeleton != null and spine_idx >= 0:
+		var after_rot := skeleton.get_bone_pose_rotation(spine_idx)
+		bent = before_rot.inverse().angle_to(after_rot) > deg_to_rad(8.0)
 	var damaged := float(body.call("get_total_health")) < before - 0.01
 	print(
-		"REACTION wound standing=%s injured=%s damaged=%s"
-		% [str(standing), str(injured), str(damaged)]
+		"REACTION wound standing=%s idle=%s bent=%s damaged=%s clip=%s"
+		% [str(standing), str(idle), str(bent), str(damaged), String(idle_clip)]
 	)
 	var head: Vector3 = body.call("physical_bone_position", &"Head")
 	body.call(
@@ -3139,9 +3660,9 @@ func _check_reaction() -> bool:
 	await _wait_physics_frames(2)
 	var down := bool(body.call("is_ragdoll_active"))
 	print("REACTION cut ragdoll=%s" % str(down))
-	var ok := standing and injured and damaged and down
+	var ok := standing and idle and bent and damaged and down
 	if not ok:
-		print("  FAIL: a wound must keep the target standing and a cut must drop it")
+		print("  FAIL: a wound must keep the idle clip with a chest flinch, and a head cut must drop the body")
 	room.call("reset_lab")
 	return ok
 
@@ -3152,6 +3673,17 @@ func _check_reaction() -> bool:
 func _playing_clip(body: GoreDummy, clip: StringName) -> bool:
 	var player := body.get("animation_player") as AnimationPlayer
 	return player != null and player.current_animation == clip
+
+
+## A paused idle reports no current clip. The assignment is the clip that is
+## held, and it must not be advancing.
+func _idle_held(body: GoreDummy, clip: StringName) -> bool:
+	var player := body.get("animation_player") as AnimationPlayer
+	if player == null:
+		return false
+	if player.current_animation == clip and not player.is_playing():
+		return true
+	return player.assigned_animation == clip and not player.is_playing()
 
 
 

@@ -45,17 +45,17 @@ const WORLD_LAYER := 1
 @export_range(0.1, 2.0, 0.05) var blood_pool_interval: float = 0.35
 @export_range(0.1, 2.0, 0.01) var blood_pool_size: float = 1.15
 
-## Neighborhood for one floor pool and one impact spray. Lateral distance is
-## measured on the surface. Separation is along the surface normal, so a step
-## stays its own pool. A wall fails the normal test. A retired decal is never
-## put back in this set. Reuse can grow a live pool up to POOL_SCALE_LIMIT
-## times `blood_pool_size` and then stops. 0.85 m is one torso landing.
+## One floor pool and one impact puff share a neighborhood. Lateral distance is
+## measured on the surface, in metres. Separation is along the surface normal,
+## so a step stays its own pool. A wall fails the normal test. A retired decal
+## is dropped from the set and is not revived. Reuse grows a live pool only up
+## to POOL_SCALE_LIMIT times `blood_pool_size`. 0.85 m is one torso landing.
 const POOL_MERGE_RADIUS := 0.85
 const POOL_MERGE_SEPARATION := 0.12
 const POOL_NORMAL_MIN_DOT := 0.85
 const POOL_SCALE_LIMIT := 1.35
 const POOL_GROWTH := 1.06
-## Long enough for one shotgun's pellets to land, shorter than the SMG cadence.
+## One shotgun's pellets, and shorter than the SMG cadence.
 const IMPACT_CLUSTER_MSEC := 45
 
 var _active_decals: Array[GoreDecal] = []
@@ -70,7 +70,7 @@ var _bleed_time_left: float = 0.0
 var _bleed_accum: float = 0.0
 var _pool_decals: Array[GoreDecal] = []
 var _impact_marks: Array[Dictionary] = []
-## Set only around the pool spawned by a sever, so that pool is the accent
+## Set only while the pool for a sever is spawned, so that pool is the accent
 ## the cap is not allowed to fade.
 var _mark_sever_pool := false
 
@@ -177,13 +177,13 @@ func spawn_impact(
 	damage: float,
 	sever_burst: bool = false,
 	spray_marks: bool = true
-) -> bool:
+) -> void:
 	if blood_particles_per_hit <= 0:
-		return true
+		return
 	# A sever always plays. A second wound in the same neighborhood does not
-	# stack another cloud on top of the one that just read.
+	# stack another cloud on the one that just read.
 	if not sever_burst and _clustered_impact(position, normal):
-		return false
+		return
 	_remember_impact(position, normal)
 	var strength := clampf(damage / 35.0, 0.55, 2.5) * (1.5 if sever_burst else 1.0)
 	var spray := _spray_direction(normal, direction)
@@ -278,16 +278,19 @@ func spawn_impact(
 		)
 	if spray_marks:
 		spawn_spray_marks(position, normal, direction, int(clampf(8.0 + damage * 0.12, 8.0, 14.0)))
-	return true
 
 
 ## Ordinary hit. One tight cone along the shot, no floor decals. A rifle is
-## one of these; a shotgun pellet is the same puff, so the pattern is the count.
+## one of these. Pellets inside the neighborhood and the cluster window share
+## that one puff, so a shotgun reads as one impact.
 func spawn_directional_puff(
 	position: Vector3, normal: Vector3, direction: Vector3, damage: float
 ) -> void:
 	if blood_particles_per_hit <= 0:
 		return
+	if _clustered_impact(position, normal):
+		return
+	_remember_impact(position, normal)
 	var amount := 8
 	if damage >= 35.0:
 		amount = 11
@@ -351,11 +354,9 @@ func spawn_cut_puff(position: Vector3, normal: Vector3, direction: Vector3) -> v
 func spawn_sever_effect(position: Vector3, normal: Vector3, direction: Vector3) -> void:
 	spawn_impact(position, normal, direction, 90.0, true)
 	# The stump keeps feeding the pool while the body bleeds. That pool is the
-	# sever accent: later ordinary splats may fill the cap, but they retire
-	# each other instead of this one.
-	_mark_sever_pool = true
-	spawn_pool_below(position)
-	_mark_sever_pool = false
+	# sever accent: later splats may fill the cap, and they retire each other
+	# instead of this one.
+	spawn_pool_below(position, true)
 	# Four pulses over ~0.8 s: three over 0.44 s read as a single squirt.
 	# `blood_particles_per_hit = 0` means no droplets anywhere, including the
 	# stump, so the toggle cannot hide half of the same effect.
@@ -396,6 +397,24 @@ func spawn_sever_effect(position: Vector3, normal: Vector3, direction: Vector3) 
 ## A burst at the new gib's starting position.
 func spawn_gib_burst(position: Vector3, direction: Vector3) -> void:
 	spawn_impact(position, Vector3.UP, direction, 45.0, true, false)
+
+
+## Four pulses over the 0.81 s window. Each one samples the stump at fire
+## time, so the spray stays on the body instead of the world point of the cut.
+func follow_stump_pulses(stump_position: Callable, direction: Vector3) -> void:
+	if blood_particles_per_hit <= 0 or not is_inside_tree():
+		return
+	var stamp := _effect_stamp
+	var spray := _spray_direction(Vector3.UP, direction)
+	for pulse in 4:
+		var timer := get_tree().create_timer(float(pulse) * 0.27)
+		timer.timeout.connect(_emit_followed_pulse.bind(stump_position, spray, stamp))
+
+
+func _emit_followed_pulse(stump_position: Callable, spray: Vector3, stamp: int) -> void:
+	if not is_inside_tree() or stamp != _effect_stamp or not stump_position.is_valid():
+		return
+	_emit_arterial_pulse(stump_position.call(), spray, stamp)
 
 
 func _emit_arterial_pulse(position: Vector3, spray: Vector3, stamp: int) -> void:

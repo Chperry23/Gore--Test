@@ -16,13 +16,48 @@ uniform float wetness : hint_range(0.0, 1.0) = 0.92;
 // Capture-only varnish switch, matching the gib shaders' dry/wet A/B.
 uniform float wet_boost : hint_range(0.0, 1.0) = 1.0;
 uniform float fat_amount : hint_range(0.0, 1.0) = 0.50;
-// Same opening as the garment shader. Count 0 keeps a stump cap solid.
-uniform int wound_count = 0;
-uniform vec3 wound_center_0 = vec3(0.0);
-uniform vec3 wound_center_1 = vec3(0.0);
-uniform float wound_hole_radius = 0.10;
 
-varying vec3 gore_world_pos;
+// Same two bind-space ellipsoids as the garment. wound_count stays 0 on a
+// cap, so a cut face that shares this file stays solid. The lining material
+// gets a smaller radius than the shirt, which leaves a lip of meat.
+uniform int wound_count = 0;
+uniform vec3 wound0_center = vec3(0.0);
+uniform vec3 wound0_side = vec3(1.0, 0.0, 0.0);
+uniform vec3 wound0_up = vec3(0.0, 1.0, 0.0);
+uniform vec3 wound0_forward = vec3(0.0, 0.0, 1.0);
+uniform vec3 wound1_center = vec3(0.0);
+uniform vec3 wound1_side = vec3(1.0, 0.0, 0.0);
+uniform vec3 wound1_up = vec3(0.0, 1.0, 0.0);
+uniform vec3 wound1_forward = vec3(0.0, 0.0, 1.0);
+
+varying float v_hole;
+varying vec2 v_hole_xy;
+
+float _ellipsoid(vec3 bind_pos, vec3 center, vec3 side, vec3 up_axis, vec3 forward, out vec2 plane) {
+	vec3 local = bind_pos - center;
+	plane = vec2(dot(local, side), dot(local, up_axis));
+	float jag = sin(plane.x * 47.0) * sin(plane.y * 31.0) * 0.08;
+	return length(vec3(plane * (1.0 + jag), dot(local, forward)));
+}
+
+void vertex() {
+	vec3 bind_pos = CUSTOM0.xyz;
+	v_hole = 2.0;
+	v_hole_xy = vec2(0.0);
+	if (wound_count > 0) {
+		vec2 plane = vec2(0.0);
+		v_hole = _ellipsoid(bind_pos, wound0_center, wound0_side, wound0_up, wound0_forward, plane);
+		v_hole_xy = plane;
+	}
+	if (wound_count > 1) {
+		vec2 plane = vec2(0.0);
+		float next = _ellipsoid(bind_pos, wound1_center, wound1_side, wound1_up, wound1_forward, plane);
+		if (next < v_hole) {
+			v_hole = next;
+			v_hole_xy = plane;
+		}
+	}
+}
 
 
 float hash(vec2 p) {
@@ -54,21 +89,7 @@ float fbm(vec2 p) {
 }
 
 
-void vertex() {
-	gore_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-}
-
-
 void fragment() {
-	if (wound_count > 0) {
-		float nearest = distance(gore_world_pos, wound_center_0);
-		if (wound_count > 1) {
-			nearest = min(nearest, distance(gore_world_pos, wound_center_1));
-		}
-		if (nearest < wound_hole_radius) {
-			discard;
-		}
-	}
 	vec2 p = (UV - vec2(0.5)) * 2.0;
 	float d = clamp(length(p), 0.0, 1.0);
 	float angle = atan(p.y, p.x);
@@ -119,4 +140,9 @@ void fragment() {
 		+ tissue_color.rgb * fres * 0.03 * film
 		+ vec3(0.72, 0.42, 0.30) * pow(fres, 2.4) * 0.06 * film
 		+ vec3(0.85, 0.50, 0.38) * pow(fres, 1.8) * 0.20 * varnish;
+	float ring = smoothstep(0.45, 0.92, length(v_hole_xy));
+	ring *= 1.0 - smoothstep(0.92, 1.2, v_hole);
+	ALBEDO = mix(ALBEDO, vec3(0.42, 0.015, 0.01), clamp(ring, 0.0, 0.7));
+	ALPHA_SCISSOR_THRESHOLD = 0.5;
+	ALPHA = v_hole < 1.0 ? 0.0 : 1.0;
 }

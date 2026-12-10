@@ -26,6 +26,11 @@ var _chunk_builder: GoreGibBuilder = null
 var _stumps: Array[Node3D] = []
 var _body_caps: Array[MeshInstance3D] = []
 var _interior_cores: Array[Dictionary] = []
+## Heart, lungs and ribs. Hidden until a torso hit, hidden again on a burst.
+## They are meshes on the bone pose, not launched gibs.
+var _organ_shells: Array[Dictionary] = []
+var _organ_material: Material
+var _organs_placed := false
 ## Cap and interior policy supplied by the profile. Empty keeps the shipped
 ## Mixamo values, so a scene without a profile is unchanged.
 var _interior_fill_specs: Array = []
@@ -73,6 +78,7 @@ func clear() -> void:
 		if core != null and is_instance_valid(core):
 			core.free()
 	_interior_cores.clear()
+	_free_organ_shells()
 
 
 func add_skinned_body_cap(cap_mesh: ArrayMesh, region: StringName) -> void:
@@ -85,6 +91,126 @@ func add_interior_fill() -> void:
 
 func sync_interior_fill() -> void:
 	_sync_interior_fill()
+
+
+func seat_organ_shell(organ_material: Material) -> void:
+	_organ_material = organ_material
+	_free_organ_shells()
+	if _skeleton == null:
+		return
+	if _chunk_builder == null:
+		_chunk_builder = GoreGibBuilder.new()
+	var heart := _chunk_builder.build_heart()
+	var lungs := _chunk_builder.build_lungs()
+	var rib := _chunk_builder.build_rib()
+	_add_organ_shell("Heart", "Spine2", heart.get("mesh"), Vector3(0.55, 0.55, 0.55))
+	_add_organ_shell("Lungs", "Spine1", lungs.get("mesh"), Vector3(0.62, 0.42, 0.50))
+	_add_organ_shell("Ribs", "Spine1", rib.get("mesh"), Vector3(0.70, 0.70, 0.70))
+	_add_organ_shell("RibsLower", "Spine2", rib.get("mesh"), Vector3(0.55, 0.55, 0.55))
+
+
+## First torso hit. The shells sit just inside the wound, in bone space, and
+## stay hidden again until the next reveal. A second wound does not move them.
+func reveal_organs_at(hit_position: Vector3, hit_normal: Vector3) -> void:
+	if _organ_shells.is_empty():
+		seat_organ_shell(_organ_material)
+	if not _organs_placed:
+		var inward := -hit_normal
+		if inward.length_squared() < 0.000001:
+			inward = Vector3.FORWARD
+		inward = inward.normalized()
+		_place_organ("Heart", hit_position + inward * 0.02)
+		_place_organ("Lungs", hit_position + inward * 0.04 + Vector3.UP * 0.015)
+		_place_organ("Ribs", hit_position + inward * 0.025 + Vector3.RIGHT * 0.03)
+		_place_organ("RibsLower", hit_position + inward * 0.03 + Vector3.LEFT * 0.025)
+		_organs_placed = true
+	for entry in _organ_shells:
+		entry["shown"] = true
+	sync_organ_shell()
+
+
+func hide_organ_shell() -> void:
+	for entry in _organ_shells:
+		entry["shown"] = false
+		var node: MeshInstance3D = entry.get("mesh")
+		if node != null and is_instance_valid(node):
+			node.visible = false
+
+
+func hide_core_for_bone(bone_name: String) -> void:
+	if _skeleton == null:
+		return
+	var bone_idx := _skeleton.find_bone(bone_name)
+	if bone_idx < 0:
+		return
+	for entry in _interior_cores:
+		if int(entry.get("bone_idx", -1)) != bone_idx:
+			continue
+		entry["hidden"] = true
+		var core: MeshInstance3D = entry.get("mesh")
+		if core != null and is_instance_valid(core):
+			core.visible = false
+
+
+func sync_organ_shell() -> void:
+	if _skeleton == null:
+		return
+	for entry in _organ_shells:
+		var node: MeshInstance3D = entry.get("mesh")
+		if node == null or not is_instance_valid(node):
+			continue
+		if not bool(entry.get("shown", false)):
+			node.visible = false
+			continue
+		node.visible = true
+		var pose: Transform3D = _current_pose.call(int(entry["bone_idx"]))
+		var world: Transform3D = _skeleton.global_transform * pose
+		var basis: Basis = world.basis.orthonormalized()
+		var size: Vector3 = entry["size"]
+		var offset: Vector3 = entry.get("offset", Vector3.ZERO)
+		node.global_transform = Transform3D(basis.scaled(size), world.origin + basis * offset)
+
+
+func _add_organ_shell(shell_name: String, bone_name: String, mesh: Mesh, size: Vector3) -> void:
+	if mesh == null:
+		return
+	var bone_idx := _skeleton.find_bone(bone_name)
+	if bone_idx < 0:
+		return
+	var node := MeshInstance3D.new()
+	node.name = "OrganShell_" + shell_name
+	node.mesh = mesh
+	node.material_override = _organ_material if _organ_material != null else _material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visible = false
+	_scene_root.add_child(node)
+	_organ_shells.append({
+		"name": shell_name,
+		"mesh": node,
+		"bone_idx": bone_idx,
+		"size": size,
+		"offset": Vector3.ZERO,
+		"shown": false,
+	})
+
+
+func _place_organ(shell_name: String, world_point: Vector3) -> void:
+	for entry in _organ_shells:
+		if String(entry.get("name", "")) != shell_name:
+			continue
+		var pose: Transform3D = _current_pose.call(int(entry["bone_idx"]))
+		var world: Transform3D = _skeleton.global_transform * pose
+		var basis: Basis = world.basis.orthonormalized()
+		entry["offset"] = basis.inverse() * (world_point - world.origin)
+
+
+func _free_organ_shells() -> void:
+	for entry in _organ_shells:
+		var node: MeshInstance3D = entry.get("mesh")
+		if node != null and is_instance_valid(node):
+			node.free()
+	_organ_shells.clear()
+	_organs_placed = false
 
 
 func cut_frame(region: StringName, sever_root_idx: int) -> Dictionary:
