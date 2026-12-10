@@ -290,12 +290,18 @@ func _install_audio_limiter() -> void:
 func _start_shader_warmup() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
+	# A shader compiles on its first draw call, and only objects inside the
+	# camera frustum are drawn: the quads sit just past the near plane of the
+	# player's camera, too small to cover a pixel.
+	var view := player.camera if player != null else null
+	if view == null:
+		return
 	_warmup_node = Node3D.new()
 	_warmup_node.name = "ShaderWarmup"
-	_warmup_node.position = Vector3(0.0, -50.0, 0.0)
-	add_child(_warmup_node)
+	_warmup_node.position = Vector3(0.0, 0.0, -0.3)
+	view.add_child(_warmup_node)
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.05, 0.05)
+	quad.size = Vector2(0.0005, 0.0005)
 	for sh in [
 		VisceralCharacter.SHADER_OUTER,
 		VisceralCharacter.SHADER_MUSCLE,

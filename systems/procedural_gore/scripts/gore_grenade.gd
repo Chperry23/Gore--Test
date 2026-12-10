@@ -17,6 +17,13 @@ extends RigidBody3D
 const GROUP_DUMMY := &"gore_dummy"
 const MAX_BLAST_BODIES := 64
 
+## Puff textures and materials are shared by every blast. A fresh
+## StandardMaterial3D per blast lets Godot free its generated shader when the
+## previous blast is gone, so every explosion recompiled it on the frame it
+## appeared; the noise textures also cost a GDScript pass of 64x64 samples each.
+static var _puff_textures := {}
+static var _puff_materials := {}
+
 var _fuse := 0.0
 var _exploded := false
 
@@ -272,6 +279,10 @@ func _spawn_blast_visuals(parent: Node3D, centre: Vector3) -> void:
 ## instead of one smooth gradient ball. `squash` above 1 stretches the falloff
 ## along the quad's V axis, so the layer's silhouette is not a circle.
 func _puff_texture(noise_seed: int, squash: float) -> ImageTexture:
+	var key := Vector2(noise_seed, squash)
+	var cached: ImageTexture = _puff_textures.get(key)
+	if cached != null:
+		return cached
 	var size := 64
 	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	var noise := FastNoiseLite.new()
@@ -289,10 +300,16 @@ func _puff_texture(noise_seed: int, squash: float) -> ImageTexture:
 			var billow := clampf(0.45 + value * 0.95, 0.0, 1.0)
 			var alpha := clampf(edge * (0.25 + 0.9 * billow), 0.0, 1.0)
 			image.set_pixel(x, y, Color(1.0, 1.0, 1.0, alpha))
-	return ImageTexture.create_from_image(image)
+	var texture := ImageTexture.create_from_image(image)
+	_puff_textures[key] = texture
+	return texture
 
 
 func _puff_material(texture: ImageTexture, priority: int, additive: bool) -> StandardMaterial3D:
+	var key := [texture.get_rid(), priority, additive]
+	var cached: StandardMaterial3D = _puff_materials.get(key)
+	if cached != null:
+		return cached
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -307,6 +324,7 @@ func _puff_material(texture: ImageTexture, priority: int, additive: bool) -> Sta
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	material.render_priority = priority
+	_puff_materials[key] = material
 	return material
 
 
