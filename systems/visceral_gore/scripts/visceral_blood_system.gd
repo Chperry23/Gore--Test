@@ -22,7 +22,7 @@ const SHADER_MIST := preload("res://systems/visceral_gore/shaders/visceral_blood
 const MAX_DECALS := 144
 const MAJOR_DECAL_SLOTS := 96 # Pools, streaks, drips. Recycled oldest-first so a new shot does not wipe fresh blood.
 const MAX_DROPLETS := 256
-const MAX_MIST := 36
+const MAX_MIST := 64
 const MAX_SPRAY := 1200
 const WORLD_MASK := 1
 const DECAL_GRID := 4 # 4x4 quads = 5x5 vertices projected onto rocks/floors!
@@ -152,15 +152,27 @@ func spawn_bullet_impact(
 	var power := clampf(damage / 40.0, 0.5, 3.0)
 	var out_pos := exit_pos if exit_pos.is_finite() else hit_pos + dir * 0.08
 
-	# Small, fast-dissipating aerosol puffs (large slow clouds read as flat cards).
-	spawn_mist(hit_pos + nrm * 0.03, nrm * 0.9 + Vector3(0, 0.15, 0), 0.10 + 0.03 * stage, 0.20, 0.45)
-	if exits and (stage >= 2 or power >= 1.2):
-		spawn_mist(out_pos + dir * 0.04, dir * 1.6 + Vector3(0, 0.10, 0), 0.14 + 0.04 * stage, 0.24, 0.50)
+	# Entry: a tight cluster of small, fast puffs, then a faint haze that hangs
+	# in the air a moment longer. Large dense clouds read as flat cards.
+	for _k in 2 + int(stage >= 2):
+		var jit := Vector3(_rng.randf_range(-0.35, 0.35), _rng.randf_range(-0.1, 0.4), _rng.randf_range(-0.35, 0.35))
+		spawn_mist(hit_pos + nrm * 0.03, (nrm + jit).normalized() * _rng.randf_range(0.7, 1.3), (0.08 + 0.03 * stage) * _rng.randf_range(0.8, 1.2), 0.22, 0.42)
+	spawn_mist(hit_pos + nrm * 0.06, nrm * 0.35 + Vector3(0, 0.08, 0), 0.20 + 0.04 * stage, 0.85, 0.22)
+	if exits:
+		# Exit: a plume stretched along the round's path, puffs further out
+		# larger and thinner.
+		var puffs := 2 + int(stage >= 2) + int(power >= 1.2)
+		for k in puffs:
+			var along := 0.04 + 0.11 * float(k)
+			var grow := 1.0 + 0.45 * float(k)
+			spawn_mist(out_pos + dir * along, dir * (1.9 - 0.3 * float(k)) + Vector3(0, 0.12, 0), (0.10 + 0.04 * stage) * grow, 0.28 + 0.07 * float(k), 0.55 / grow)
 
 	# Small entry back-spatter always; the dense fine cone only where the round comes out.
 	spawn_directional_spray(hit_pos + nrm * 0.02, nrm, int(10 + stage * 5), 2.0, 5.0, 0.45, 0.8)
 	if exits:
-		spawn_directional_spray(out_pos + dir * 0.02, dir, int(30 + stage * 14 + power * 10), 4.5, 11.0 + power * 2.0, 0.26, 1.0)
+		spawn_directional_spray(out_pos + dir * 0.02, dir, int(46 + stage * 20 + power * 14), 4.5, 12.5 + power * 2.5, 0.26, 1.0)
+		# Atomised fringe: fine, wide and fast, it fills the cone in.
+		spawn_directional_spray(out_pos + dir * 0.02, dir, int(24 + stage * 10), 6.0, 15.0, 0.48, 0.6)
 	# Real tissue bits torn out of the wound.
 	spawn_bits(hit_pos + nrm * 0.02, (nrm * 0.6 - dir * 0.2 + Vector3(0, 0.25, 0)).normalized(), 2 + stage * 2, 1.6, 3.6)
 	if exits:
@@ -599,9 +611,17 @@ func _tick_jets(delta: float) -> void:
 				_rng.randf_range(-0.14, 0.24),
 				_rng.randf_range(-0.20, 0.20)
 			)
-			var spd := lerpf(0.75, 4.6, beat) * fade * float(j["strength"])
+			var spd := lerpf(0.75, 5.4, beat) * fade * float(j["strength"])
 			var rad := _rng.randf_range(0.008, 0.018)
 			_add_droplet(origin, (base_dir + jitter).normalized() * spd, rad, _rng.randf() < 0.45)
+		# Each pump throws a fine stream around the heavy drops, and the
+		# strongest beats burst into a short mist.
+		spawn_directional_spray(origin, base_dir, int(4 + 10 * beat * fade), 1.2 + 3.5 * beat, 2.5 + 5.0 * beat * fade, 0.16, 0.9)
+		if beat > 0.8 and not bool(j.get("misted", false)):
+			j["misted"] = true
+			spawn_mist(origin + base_dir * 0.04, base_dir * 1.2 * fade + Vector3(0, 0.1, 0), 0.10 * float(j["strength"]), 0.30, 0.38 * fade)
+		elif beat < 0.3:
+			j["misted"] = false
 
 
 func _tick_bleeders(delta: float) -> void:
