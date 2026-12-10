@@ -1692,39 +1692,47 @@ func _build_model_anatomy() -> void:
 	var parts := VisceralAnatomyModel.fit(skeleton, _partition.get("zone_samples", {}))
 	if parts.is_empty():
 		return
+	# Skinned like the shell, a part bends with the body and stays inside the
+	# clothes in every pose instead of riding one bone rigidly.
+	VisceralAnatomyModel.skin_to_shell(parts, skeleton, _partition.get("zone_raw", {}))
+	var shared_skin: Skin = _partition.get("skin") as Skin
 	for key in _anatomy_nodes:
 		(_anatomy_nodes[key] as Dictionary)["model_hidden"] = true
 	for part in parts:
+		var skinned := part.has("skinned_mesh") and shared_skin != null
 		var mi := MeshInstance3D.new()
 		mi.name = String(part["name"])
-		mi.mesh = part["mesh"]
+		mi.mesh = part["skinned_mesh"] if skinned else part["mesh"]
 		if part["material"] != null:
 			mi.material_override = part["material"]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.extra_cull_margin = 4.0
 		mi.visible = false
-		add_child(mi)
-		if String(part["kind"]) == "muscle":
-			_muscle_nodes.append({
-				"mesh": mi,
-				"bone_idx": int(part["bone_idx"]),
-				"zone": part["zone"],
-				"offset": Vector3.ZERO,
-				"local_xf": part["local_xf"],
-				"revealed": false,
-			})
+		if skinned:
+			mi.skin = shared_skin
+			mi.extra_cull_margin = 16384.0
+			skeleton.add_child(mi)
+			mi.skeleton = NodePath("..")
 		else:
-			_anatomy_nodes[String(part["name"])] = {
-				"mesh": mi,
-				"bone_idx": int(part["bone_idx"]),
-				"zone": part["zone"],
-				"offset": Vector3.ZERO,
-				"scale": Vector3.ONE,
-				"segment": false,
-				"local_xf": part["local_xf"],
-				"revealed": false,
-				"eviscerated": false,
-			}
+			mi.extra_cull_margin = 4.0
+			add_child(mi)
+		var entry := {
+			"mesh": mi,
+			"bone_idx": int(part["bone_idx"]),
+			"zone": part["zone"],
+			"offset": Vector3.ZERO,
+			"revealed": false,
+		}
+		if skinned:
+			entry["skinned"] = true
+		else:
+			entry["local_xf"] = part["local_xf"]
+		if String(part["kind"]) == "muscle":
+			_muscle_nodes.append(entry)
+		else:
+			entry["scale"] = Vector3.ONE
+			entry["segment"] = false
+			entry["eviscerated"] = false
+			_anatomy_nodes[String(part["name"])] = entry
 
 
 func _sync_anatomy_and_muscles() -> void:
@@ -1734,6 +1742,8 @@ func _sync_anatomy_and_muscles() -> void:
 	for entry in _muscle_nodes:
 		var mi: MeshInstance3D = entry["mesh"]
 		if not is_instance_valid(mi) or not mi.visible:
+			continue
+		if entry.get("skinned", false):
 			continue
 		var pose := skeleton.get_bone_global_pose(int(entry["bone_idx"]))
 		var w := skel_x * pose
@@ -1754,6 +1764,8 @@ func _sync_anatomy_and_muscles() -> void:
 		# A procedural part the anatomy model replaces still tracks its bone, so
 		# an organ knocked out of the body leaves from the right place.
 		mi.visible = not bool(entry.get("model_hidden", false))
+		if entry.get("skinned", false):
+			continue
 		var pose := skeleton.get_bone_global_pose(int(entry["bone_idx"]))
 		var w := skel_x * pose
 		if entry.has("local_xf"):

@@ -51,6 +51,19 @@ const HEAD_PARTS := [
 ## Fraction of the shell's inner size a fitted part may fill.
 const SHELL_FILL := 0.86
 const HEAD_FILL := 0.84
+## Bind-space metres every skinned vertex keeps inside the zone shell's surface:
+## just under the inner flesh lining, so no part shows through the clothes.
+const SHELL_MARGIN := 0.026
+## Bind-space metres per cell of the shell vertex grid used for weight transfer.
+const GRID_CELL := 0.035
+## Shell vertices blended into each part vertex's skin weights.
+const WEIGHT_NEIGHBOURS := 4
+
+## Shells a part takes its skin weights from, by the part's zone.
+const SHELL_ZONES := {
+	&"upper_torso": [&"upper_torso", &"lower_torso"],
+	&"lower_torso": [&"lower_torso", &"upper_torso"],
+}
 
 ## part name -> {mesh: Mesh, xf: Transform3D (mesh to model space), points: PackedVector3Array (model space)}
 static var _source: Dictionary = {}
@@ -58,6 +71,8 @@ static var _source: Dictionary = {}
 static var _joints: Dictionary = {}
 static var _loaded := false
 static var _wet_materials: Dictionary = {}
+## Skinned part meshes, shared by every guard built from the same shell.
+static var _skinned_cache: Dictionary = {}
 
 
 ## Returns one entry per fitted part:
@@ -120,6 +135,187 @@ static func _entry(skeleton: Skeleton3D, part: String, kind: String, zone: Strin
 		"material": material,
 		"local_xf": rest.affine_inverse() * bind * (src["xf"] as Transform3D),
 	}
+
+
+## Rebuilds each fitted part as a mesh skinned like the guard's own shell, so it
+## bends with the body exactly as the clothes over it do instead of riding one
+## bone rigidly, and pulls any vertex that lies outside the shell back inside
+## it. Sets `skinned_mesh` (an ArrayMesh in bind space, drawn with the shell's
+## Skin) on each entry; an entry whose shell is missing keeps only `local_xf`.
+## `zone_raw` is the partition's zone_raw: zone -> [{v, n, bi, bw, bpv}].
+static func skin_to_shell(parts: Array[Dictionary], skeleton: Skeleton3D, zone_raw: Dictionary) -> void:
+	var shell_count := 0
+	for z in zone_raw:
+		for surf in zone_raw[z]:
+			shell_count += (surf["v"] as PackedVector3Array).size()
+	var cache_key := "%d:%d" % [skeleton.get_bone_count(), shell_count]
+	var cached: Dictionary = _skinned_cache.get(cache_key, {})
+	var grids: Dictionary = {}
+	for part in parts:
+		var name := String(part["name"])
+		if cached.has(name):
+			part["skinned_mesh"] = cached[name]
+			continue
+		var zones: Array = SHELL_ZONES.get(part["zone"], [part["zone"]])
+		var grid_key := ",".join(PackedStringArray(zones))
+		if not grids.has(grid_key):
+			grids[grid_key] = _shell_grid(zone_raw, zones)
+		var grid: Dictionary = grids[grid_key]
+		if (grid["pos"] as PackedVector3Array).is_empty():
+			continue
+		var rest := skeleton.get_bone_global_rest(int(part["bone_idx"]))
+		var mesh := _skinned_mesh(part["mesh"], rest * (part["local_xf"] as Transform3D), grid, part["material"])
+		if mesh != null:
+			part["skinned_mesh"] = mesh
+			cached[name] = mesh
+	_skinned_cache[cache_key] = cached
+
+
+static func _shell_grid(zone_raw: Dictionary, zones: Array) -> Dictionary:
+	var pos := PackedVector3Array()
+	var nrm := PackedVector3Array()
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	var cells: Dictionary = {}
+	for z in zones:
+		for surf in zone_raw.get(z, []):
+			var v: PackedVector3Array = surf["v"]
+			var n: PackedVector3Array = surf["n"]
+			var bi: PackedInt32Array = surf["bi"]
+			var bw: PackedFloat32Array = surf["bw"]
+			var bpv := int(surf["bpv"])
+			for i in v.size():
+				var idx := pos.size()
+				pos.append(v[i])
+				nrm.append(n[i].normalized() if i < n.size() else Vector3.ZERO)
+				for k in 8:
+					var has := k < bpv and i * bpv + k < bi.size()
+					bones.append(bi[i * bpv + k] if has else 0)
+					weights.append(bw[i * bpv + k] if has else 0.0)
+				var c := _cell(v[i])
+				if not cells.has(c):
+					cells[c] = PackedInt32Array()
+				var list: PackedInt32Array = cells[c]
+				list.append(idx)
+				cells[c] = list
+	return {"pos": pos, "nrm": nrm, "bones": bones, "weights": weights, "cells": cells}
+
+
+static func _cell(p: Vector3) -> Vector3i:
+	return Vector3i(floori(p.x / GRID_CELL), floori(p.y / GRID_CELL), floori(p.z / GRID_CELL))
+
+
+## Indices of up to `count` shell vertices nearest `p`, nearest first.
+static func _nearest(grid: Dictionary, p: Vector3, count: int) -> PackedInt32Array:
+	var pos: PackedVector3Array = grid["pos"]
+	var cells: Dictionary = grid["cells"]
+	var centre := _cell(p)
+	var found := PackedInt32Array()
+	var dists := PackedFloat32Array()
+	for ring in range(1, 7):
+		found.clear()
+		dists.clear()
+		for x in range(-ring, ring + 1):
+			for y in range(-ring, ring + 1):
+				for z in range(-ring, ring + 1):
+					var c := centre + Vector3i(x, y, z)
+					if not cells.has(c):
+						continue
+					for idx in (cells[c] as PackedInt32Array):
+						var d := pos[idx].distance_squared_to(p)
+						var at := dists.bsearch(d)
+						if at >= count:
+							continue
+						dists.insert(at, d)
+						found.insert(at, idx)
+						if dists.size() > count:
+							dists.resize(count)
+							found.resize(count)
+		# A hit inside the searched cube is only certain once the cube reaches
+		# past it; one more ring settles that.
+		if found.size() >= count or (not found.is_empty() and ring >= 2):
+			return found
+	return found
+
+
+static func _skinned_mesh(src: Mesh, to_bind: Transform3D, grid: Dictionary, material: Material) -> ArrayMesh:
+	var g_nrm: PackedVector3Array = grid["nrm"]
+	var g_pos: PackedVector3Array = grid["pos"]
+	var g_bones: PackedInt32Array = grid["bones"]
+	var g_weights: PackedFloat32Array = grid["weights"]
+	var nrm_basis := to_bind.basis.inverse().transposed()
+	var out := ArrayMesh.new()
+	for s in src.get_surface_count():
+		var arrays := src.surface_get_arrays(s)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL] if arrays[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+		var new_v := PackedVector3Array()
+		var new_n := PackedVector3Array()
+		var bones := PackedInt32Array()
+		var weights := PackedFloat32Array()
+		new_v.resize(verts.size())
+		new_n.resize(norms.size())
+		bones.resize(verts.size() * 4)
+		weights.resize(verts.size() * 4)
+		for i in verts.size():
+			var p := to_bind * verts[i]
+			var near := _nearest(grid, p, WEIGHT_NEIGHBOURS)
+			if near.is_empty():
+				return null
+			# Keep the vertex inside the shell: the nearest shell vertex's face
+			# normal points out of the body.
+			var s0 := g_pos[near[0]]
+			var sn := g_nrm[near[0]]
+			if sn.length_squared() > 0.5:
+				var out_d := (p - s0).dot(sn) + SHELL_MARGIN
+				if out_d > 0.0:
+					p -= sn * out_d
+			new_v[i] = p
+			if i < norms.size():
+				new_n[i] = (nrm_basis * norms[i]).normalized()
+			# Blend the neighbours' weights by inverse distance, keep the four largest.
+			var acc: Dictionary = {}
+			for idx in near:
+				var inv := 1.0 / (sqrt(g_pos[idx].distance_squared_to(p)) + 0.004)
+				for k in 8:
+					var w := g_weights[idx * 8 + k]
+					if w <= 0.0:
+						continue
+					var b := g_bones[idx * 8 + k]
+					acc[b] = float(acc.get(b, 0.0)) + w * inv
+			var ranked: Array = acc.keys()
+			ranked.sort_custom(func(a, b): return float(acc[a]) > float(acc[b]))
+			var total := 0.0
+			for k in mini(4, ranked.size()):
+				total += float(acc[ranked[k]])
+			for k in 4:
+				var has := k < ranked.size() and total > 0.0
+				bones[i * 4 + k] = int(ranked[k]) if has else 0
+				weights[i * 4 + k] = float(acc[ranked[k]]) / total if has else 0.0
+		var arr: Array = []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = new_v
+		if not new_n.is_empty():
+			arr[Mesh.ARRAY_NORMAL] = new_n
+		arr[Mesh.ARRAY_TEX_UV] = arrays[Mesh.ARRAY_TEX_UV]
+		if arrays[Mesh.ARRAY_TANGENT] != null and not new_n.is_empty():
+			# The model's normal map needs its tangents carried into bind space.
+			var tans: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT]
+			var new_t := PackedFloat32Array()
+			new_t.resize(tans.size())
+			for i in tans.size() / 4:
+				var t := (to_bind.basis * Vector3(tans[i * 4], tans[i * 4 + 1], tans[i * 4 + 2])).normalized()
+				new_t[i * 4] = t.x
+				new_t[i * 4 + 1] = t.y
+				new_t[i * 4 + 2] = t.z
+				new_t[i * 4 + 3] = tans[i * 4 + 3]
+			arr[Mesh.ARRAY_TANGENT] = new_t
+		arr[Mesh.ARRAY_INDEX] = arrays[Mesh.ARRAY_INDEX]
+		arr[Mesh.ARRAY_BONES] = bones
+		arr[Mesh.ARRAY_WEIGHTS] = weights
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		out.surface_set_material(out.get_surface_count() - 1, material)
+	return out
 
 
 ## A limb part follows the guard's bone segment: lengthwise it spans joint to
@@ -200,8 +396,10 @@ static func _box_fit(
 	else:
 		# Keep the part's own proportions within reason: a shell box that runs
 		# wide over the shoulders must not flatten the ribcage.
+		# The clamp only ever shrinks an axis: growing one past its own fit is
+		# what pushed the ribcage out through the shirt.
 		var med := s.x + s.y + s.z - minf(s.x, minf(s.y, s.z)) - maxf(s.x, maxf(s.y, s.z))
-		s = s.clamp(Vector3.ONE * med * 0.8, Vector3.ONE * med * 1.25)
+		s = s.min(Vector3.ONE * med * 1.25)
 	var m_centre := (m_lo + m_hi) * 0.5
 	var g_centre := (g_lo + g_hi) * 0.5
 	if uniform:
