@@ -13,6 +13,8 @@ extends RefCounted
 ## outside the clothes.
 
 const MODEL_PATH := "res://skeleton_gore_model.glb"
+## The model's colour atlas, also used to texture loose flesh debris.
+const MODEL_ALBEDO := "res://skeleton_gore_model_0.png"
 const MODEL_ROOT := "skeleton"
 
 ## [model part, kind, zone, guard bone, guard distal bone, model joint node, model distal joint node]
@@ -73,6 +75,7 @@ static var _loaded := false
 static var _wet_materials: Dictionary = {}
 ## Skinned part meshes, shared by every guard built from the same shell.
 static var _skinned_cache: Dictionary = {}
+static var _flesh_chunk_mat: StandardMaterial3D
 
 
 ## Returns one entry per fitted part:
@@ -539,6 +542,29 @@ static func _mesh_points(mesh: Mesh, xf: Transform3D) -> PackedVector3Array:
 		for v in verts:
 			out.append(xf * v)
 	return out
+
+
+## Wet torn flesh for loose debris, textured from the anatomy model's atlas so
+## chunks match the muscle seen inside wounds. Triplanar in object space: each
+## chunk shows a few centimetres of the atlas. Vertex or instance colour tints
+## it (clot, raw muscle, fat). Shared, built once.
+static func flesh_chunk_material() -> StandardMaterial3D:
+	if _flesh_chunk_mat != null:
+		return _flesh_chunk_mat
+	var m := StandardMaterial3D.new()
+	if ResourceLoader.exists(MODEL_ALBEDO):
+		m.albedo_texture = load(MODEL_ALBEDO) as Texture2D
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3(2.2, 2.2, 2.2)
+	m.albedo_color = Color(0.62, 0.20, 0.17)
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 0.34
+	m.metallic_specular = 0.6
+	m.clearcoat_enabled = true
+	m.clearcoat = 0.25
+	m.clearcoat_roughness = 0.3
+	_flesh_chunk_mat = m
+	return m
 
 
 ## The model's own textured material made wet, two-sided for the open ends of

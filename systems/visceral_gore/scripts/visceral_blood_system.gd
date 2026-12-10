@@ -48,6 +48,7 @@ var _bit_spin := PackedFloat32Array()
 var _bit_scale := PackedFloat32Array()
 var _bit_age := PackedFloat32Array()
 var _bit_rest := PackedByteArray()
+var _bit_color := PackedColorArray()
 var _bit_cursor: int = 0
 var _bit_buf := PackedFloat32Array()
 var _spray_rgb := Color(0.42, 0.015, 0.012)
@@ -751,16 +752,25 @@ func spawn_bits(origin: Vector3, dir: Vector3, count: int, speed_min: float, spe
 	if _bits_mm == null:
 		return
 	var base := dir.normalized() if dir.length_squared() > 0.0001 else Vector3.UP
-	for _i in mini(int(count * VisceralGoreSettings.intensity), MAX_BITS):
+	# Fewer, smaller and more varied than a spray of identical blobs: most are
+	# dark clot, some raw muscle, the odd fleck of fat.
+	for _i in mini(int(ceilf(count * 0.6 * VisceralGoreSettings.intensity)), MAX_BITS):
 		var idx := _bit_cursor % MAX_BITS
 		_bit_cursor += 1
+		var roll := _rng.randf()
+		if roll < 0.62:
+			_bit_color[idx] = Color(0.42, 0.10, 0.09).lerp(Color(0.30, 0.05, 0.05), _rng.randf())
+		elif roll < 0.92:
+			_bit_color[idx] = Color(1.0, 0.78, 0.74).lerp(Color(0.85, 0.55, 0.50), _rng.randf())
+		else:
+			_bit_color[idx] = Color(1.0, 0.92, 0.70)
 		var jitter := Vector3(_rng.randfn(0.0, 1.0), _rng.randfn(0.0, 1.0), _rng.randfn(0.0, 1.0)) * 0.45
 		_bit_pos[idx] = origin
 		_bit_vel[idx] = (base + jitter).normalized() * _rng.randf_range(speed_min, speed_max)
 		_bit_axis[idx] = Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)).normalized()
 		_bit_angle[idx] = _rng.randf_range(0.0, TAU)
 		_bit_spin[idx] = _rng.randf_range(8.0, 22.0)
-		_bit_scale[idx] = _rng.randf_range(0.15, 0.40)
+		_bit_scale[idx] = _rng.randf_range(0.10, 0.28) * (1.0 if _rng.randf() < 0.8 else 1.6)
 		_bit_age[idx] = 0.0
 		_bit_rest[idx] = 0
 
@@ -808,11 +818,16 @@ func _tick_bits(delta: float) -> void:
 			_bit_pos[i] = pos
 		var fade := clampf((BIT_REST_SECONDS - age) / 1.5, 0.0, 1.0)
 		var s := _bit_scale[i] * fade
+		# A landed bit slumps flat on the surface instead of standing as a ball.
 		var b := Basis(_bit_axis[i], _bit_angle[i]).scaled(Vector3(s, s * 0.7, s))
-		var o := alive * 12
+		if _bit_rest[i] == 1:
+			b = Basis(Vector3.UP, _bit_angle[i]).scaled(Vector3(s * 1.15, s * 0.32, s * 1.15))
+		var o := alive * 16
+		var c := _bit_color[i]
 		buf[o + 0] = b.x.x; buf[o + 1] = b.y.x; buf[o + 2] = b.z.x; buf[o + 3] = pos.x
 		buf[o + 4] = b.x.y; buf[o + 5] = b.y.y; buf[o + 6] = b.z.y; buf[o + 7] = pos.y
 		buf[o + 8] = b.x.z; buf[o + 9] = b.y.z; buf[o + 10] = b.z.z; buf[o + 11] = pos.z
+		buf[o + 12] = c.r; buf[o + 13] = c.g; buf[o + 14] = c.b; buf[o + 15] = 1.0
 		alive += 1
 	_bits_mm.visible_instance_count = alive
 	if alive > 0:
@@ -829,20 +844,15 @@ func _init_bits_renderer() -> void:
 	_bit_age.resize(MAX_BITS)
 	_bit_age.fill(999.0)
 	_bit_rest.resize(MAX_BITS)
-	_bit_buf.resize(MAX_BITS * 12)
+	_bit_color.resize(MAX_BITS)
+	_bit_buf.resize(MAX_BITS * 16)
 
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.36, 0.035, 0.03)
-	mat.roughness = 0.18
-	mat.metallic_specular = 0.75
-	mat.clearcoat_enabled = true
-	mat.clearcoat = 0.8
-	mat.clearcoat_roughness = 0.1
 	var mesh := VisceralAnatomyMeshes.meat_slab(1).duplicate() as ArrayMesh
-	mesh.surface_set_material(0, mat)
+	mesh.surface_set_material(0, VisceralAnatomyModel.flesh_chunk_material())
 
 	_bits_mm = MultiMesh.new()
 	_bits_mm.transform_format = MultiMesh.TRANSFORM_3D
+	_bits_mm.use_colors = true
 	_bits_mm.mesh = mesh
 	_bits_mm.instance_count = MAX_BITS
 	_bits_mm.visible_instance_count = 0
