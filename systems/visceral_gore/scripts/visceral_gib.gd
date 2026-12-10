@@ -58,7 +58,7 @@ static func add_tissue_strands(parent: Node3D, cap_local: Vector3, cap_normal_lo
 		var sc := randf_range(0.35, 0.75)
 		var thin := randf_range(0.30, 0.50)
 		var half_len := mi.mesh.get_aabb().size.y * 0.5 * sc
-		mi.transform = Transform3D(Basis(Quaternion(Vector3.UP, dir)).scaled(Vector3(sc * thin, sc, sc * thin)), cap_local + off + dir * (half_len - 0.012))
+		mi.transform = Transform3D(Basis(Quaternion(Vector3.UP, dir)).scaled_local(Vector3(sc * thin, sc, sc * thin)), cap_local + off + dir * (half_len - 0.012))
 		parent.add_child(mi)
 
 
@@ -320,7 +320,7 @@ func _add_cap_bone_stub(piece: VisceralGib, cap_world: Vector3, out_world: Vecto
 	piece.add_child(stub)
 	var r := clampf(cap_r * 0.22, 0.007, 0.016)
 	var l := clampf(cap_r * 0.55, 0.018, 0.040)
-	var b := Basis(Quaternion(Vector3.UP, out_world.normalized())).scaled(Vector3(r, l, r))
+	var b := Basis(Quaternion(Vector3.UP, out_world.normalized())).scaled_local(Vector3(r, l, r))
 	stub.global_transform = Transform3D(b, cap_world - out_world.normalized() * (l * 0.35))
 
 
@@ -480,7 +480,7 @@ static func create_from_baked_zone(
 		var b := Basis(Quaternion(Vector3.UP, cap_nrm.normalized()))
 		var r := clampf(cap_r * 0.22, 0.008, 0.018)
 		var l := clampf(cap_r * 0.55, 0.020, 0.042)
-		stub.transform = Transform3D(b.scaled(Vector3(r, l, r)), cap_local - cap_nrm * (l * 0.35))
+		stub.transform = Transform3D(b.scaled_local(Vector3(r, l, r)), cap_local - cap_nrm * (l * 0.35))
 		gib.add_child(stub)
 
 	var shape := CollisionShape3D.new()

@@ -2659,3 +2659,16 @@ joints 62.1/45.8/29.8/56.1, impulse 0.780/0.675/0.567, cap OK, parts OK).
   Blunt wounds stop at stage 2 and draw as a narrow split in a bruised dent (the
   shader reads bruise reach > 2 as blunt); a club crushes the skull instead of
   cutting at the neck and one heavy blow to a leg buckles the knee.
+
+## 2026-12-10 phase 4: limbs come off where they are hit
+
+- `_sever_zone` takes the hit point. On an arm or leg segment, a hit between 20% and
+  86% of the way from its joint to the next (skeleton joints, not ragdoll body
+  centres) slices the baked limb there with `VisceralMeshSlicer`, tilted by the shot.
+  The far part flies as the gib; the near part hangs on the parent bone in a
+  `BoneAttachment3D` and gets the socket, bone end and bleeder at the cut face. Hits
+  near a joint, blunt blows and blasts still part the limb at the joint.
+- Bone stubs, stump ellipsoids and organ placements built with
+  `Quaternion(UP, dir)` + `Basis.scaled` were stretched along world axes; now
+  `scaled_local` (the stub points out of the cut instead of straight up).
+- `visceral_wound_check -- wounds`: `VWOUND midcut near_part=true gib_from_cut=0.014`.

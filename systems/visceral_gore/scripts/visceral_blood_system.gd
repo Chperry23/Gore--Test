@@ -822,7 +822,7 @@ func _tick_bits(delta: float) -> void:
 		var fade := clampf((BIT_REST_SECONDS - age) / 1.5, 0.0, 1.0)
 		var s := _bit_scale[i] * fade
 		# A landed bit slumps flat on the surface instead of standing as a ball.
-		var b := Basis(_bit_axis[i], _bit_angle[i]).scaled(Vector3(s, s * 0.7, s))
+		var b := Basis(_bit_axis[i], _bit_angle[i]).scaled_local(Vector3(s, s * 0.7, s))
 		if _bit_rest[i] == 1:
 			b = Basis(Vector3.UP, _bit_angle[i]).scaled(Vector3(s * 1.15, s * 0.32, s * 1.15))
 		var o := alive * 16

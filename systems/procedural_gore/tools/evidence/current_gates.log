@@ -94,3 +94,5 @@ $ ... -- check cap          -> CAP_CHECK OK dish_radius=0.0850 cap_radius=0.0849
 $ ... -- check parts        -> PARTS tested=715 outside=0 ok=true; PARTS OK
 $ visceral_wound_check -- wounds -> VWOUND OK (sledge blunt_wounds=2, stages blunt:2/blunt:1)
 boot exit 0
+
+# 2026-12-10 phase 4 mid-limb cuts: all gates unchanged (weapons OK, standoff 510->474, settle 146 20/20, joints/impulse same, cap OK, parts OK 715/0), VWOUND OK midcut gap 0.014, boot 0

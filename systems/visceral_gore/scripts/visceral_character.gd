@@ -490,7 +490,7 @@ func _apply_hit_impl(
 			if is_leg and was_standing:
 				_dead = true
 				_enter_ragdoll(bone_short, dir * clampf(impulse * 0.45, 2.0, 6.5), hit_pos)
-			_sever_zone(zone, dir, impulse, true)
+			_sever_zone(zone, dir, impulse, true, hit_pos if _hit_kind != &"blunt" else Vector3.INF)
 			if is_leg and was_standing and ragdoll.is_active():
 				ragdoll.add_collapse_variety(&"leg", leg_side, dir)
 			if _health <= 0.0:
@@ -858,7 +858,9 @@ func _spawn_head_explosion_debris(head_pos: Vector3, shot_dir: Vector3, speed: f
 
 ## Instant 0ms pre-partitioned sever! If detaching an upper limb whose lower
 ## segment is still attached, spawns a TRUE 2-part articulated hinged limb!
-func _sever_zone(zone: StringName, shot_dir: Vector3, impulse: float, with_bone_stub: bool) -> void:
+## `hit_world` is where the blow landed; inside the middle of a limb segment the
+## limb comes off there (the near part stays on the body), otherwise at the joint.
+func _sever_zone(zone: StringName, shot_dir: Vector3, impulse: float, with_bone_stub: bool, hit_world: Vector3 = Vector3.INF) -> void:
 	if _zone_severed.get(zone, false):
 		return
 	var poses := _capture_current_poses()
@@ -884,10 +886,15 @@ func _sever_zone(zone: StringName, shot_dir: Vector3, impulse: float, with_bone_
 	var base_vel: Vector3 = vel_info.get("linear_velocity", Vector3.ZERO)
 
 	var primary_gib: VisceralGib = null
+	var mid_cut: Dictionary = {}
 	if parent_debris != null:
 		var baked := VisceralMeshPartitioner.bake_posed_gib(
 			_partition, zone, skeleton, poses, _inv_rests, _neck_section_mat if zone == &"head" else _cross_section_mat
 		)
+		if not baked.is_empty() and hit_world.is_finite():
+			mid_cut = _split_baked_at_hit(zone, baked, hit_world, shot_dir, poses)
+			if not mid_cut.is_empty():
+				baked = mid_cut["distal"]
 		if not baked.is_empty():
 			var kind := &"head" if zone == &"head" else &"limb"
 			primary_gib = VisceralGib.create_from_baked_zone(
@@ -951,7 +958,9 @@ func _sever_zone(zone: StringName, shot_dir: Vector3, impulse: float, with_bone_
 
 	# Seat recessed wet meat socket + jagged bone stub + arterial jet on the parent bone!
 	var cut_info: Dictionary = _partition.get("zone_cut_planes", {}).get(zone, {})
-	if not cut_info.is_empty():
+	if not mid_cut.is_empty():
+		_attach_mid_cut_stump(mid_cut, with_bone_stub, poses, launch_dir)
+	elif not cut_info.is_empty():
 		var p_idx := int(cut_info["parent_bone"])
 		var p_short := VisceralMeshPartitioner._strip_prefix(skeleton.get_bone_name(p_idx))
 		var p_rest := skeleton.get_bone_global_rest(p_idx)
@@ -969,6 +978,105 @@ func _sever_zone(zone: StringName, shot_dir: Vector3, impulse: float, with_bone_
 
 	var label := String(zone).replace("_", " ").to_upper()
 	gore_event.emit(label + " SEVERED", "Detached cleanly into independent world physics")
+
+
+## The bone at the far end of each limb segment, for placing a cut along it.
+const ZONE_DISTAL_BONE := {
+	&"left_upper_arm": "LeftForeArm",
+	&"left_forearm": "LeftHand",
+	&"right_upper_arm": "RightForeArm",
+	&"right_forearm": "RightHand",
+	&"left_thigh": "LeftLeg",
+	&"left_shin": "LeftFoot",
+	&"right_thigh": "RightLeg",
+	&"right_shin": "RightFoot",
+}
+## A hit this far along a segment (0 at its joint, 1 at the next) cuts there;
+## outside it the limb comes off at the joint as before.
+const MID_CUT_RANGE := Vector2(0.2, 0.86)
+
+
+## Splits a baked limb at the hit. Returns {} when the hit is near a joint or the
+## slice fails; otherwise "distal" (a baked dict for the flying part), "near_mesh"
+## and "near_center" (the part that stays, in world space), the cut "point",
+## "normal" (pointing down the limb), "radius" and the "parent_bone" it hangs on.
+func _split_baked_at_hit(
+	zone: StringName, baked: Dictionary, hit_world: Vector3, shot_dir: Vector3, poses: Array[Transform3D]
+) -> Dictionary:
+	if not ZONE_DISTAL_BONE.has(zone):
+		return {}
+	var cut_info: Dictionary = _partition.get("zone_cut_planes", {}).get(zone, {})
+	if cut_info.is_empty():
+		return {}
+	var root_idx := int(cut_info.get("child_bone", -1))
+	var tip_idx := VisceralMeshPartitioner.find_bone_clean(skeleton, ZONE_DISTAL_BONE[zone])
+	if root_idx < 0 or tip_idx < 0:
+		return {}
+	var skel := skeleton.global_transform
+	var a := skel * poses[root_idx].origin
+	var b := skel * poses[tip_idx].origin
+	var seg := b - a
+	var seg_len2 := seg.length_squared()
+	if seg_len2 < 0.0004:
+		return {}
+	var t := (hit_world - a).dot(seg) / seg_len2
+	if t < MID_CUT_RANGE.x or t > MID_CUT_RANGE.y:
+		return {}
+	var axis := seg.normalized()
+	var point := a + seg * t
+	# An edge or a round crossing the limb at a slant leaves a slanted face.
+	var across := shot_dir - axis * shot_dir.dot(axis)
+	var normal := axis
+	if across.length_squared() > 0.0001:
+		normal = (axis + across.normalized() * _rng.randf_range(0.12, 0.38)).normalized()
+	var centroid: Vector3 = baked["centroid"]
+	var res := VisceralMeshSlicer.slice(baked["mesh"], point - centroid, normal, _cross_section_mat)
+	if res.is_empty():
+		return {}
+	var distal := {
+		"mesh": res["pos_mesh"],
+		"centroid": centroid + (res["pos_centroid"] as Vector3),
+		"collision_points": res["pos_points"],
+		"cap_world_pos": point,
+		"cap_world_normal": -normal,
+		"cap_radius": float(res["cap_radius"]),
+	}
+	return {
+		"distal": distal,
+		"near_mesh": res["neg_mesh"],
+		"near_center": centroid + (res["neg_centroid"] as Vector3),
+		"point": point,
+		"normal": normal,
+		"radius": float(res["cap_radius"]),
+		"parent_bone": int(cut_info["parent_bone"]),
+	}
+
+
+## Hangs the near half of a mid-limb cut on the parent bone, so the stump ends
+## where the hit landed, and seats the wet bone end and the bleeder at that face.
+func _attach_mid_cut_stump(mid_cut: Dictionary, with_bone_stub: bool, poses: Array[Transform3D], launch_dir: Vector3) -> void:
+	var p_idx := int(mid_cut["parent_bone"])
+	var p_short := VisceralMeshPartitioner._strip_prefix(skeleton.get_bone_name(p_idx))
+	var bone_world := skeleton.global_transform * poses[p_idx]
+	var to_bone := bone_world.affine_inverse()
+	var ba := BoneAttachment3D.new()
+	ba.name = "VisceralCutLimb_" + p_short
+	ba.bone_name = skeleton.get_bone_name(p_idx)
+	skeleton.add_child(ba)
+	ba.transform = skeleton.get_bone_global_pose(p_idx)
+	_stump_nodes.append(ba)
+	var near := MeshInstance3D.new()
+	near.name = "NearPart"
+	near.mesh = mid_cut["near_mesh"]
+	near.extra_cull_margin = 2.0
+	near.transform = to_bone * Transform3D(Basis.IDENTITY, mid_cut["near_center"])
+	ba.add_child(near)
+	var point: Vector3 = mid_cut["point"]
+	var local_pos := to_bone * point
+	var local_nrm := (to_bone.basis * (mid_cut["normal"] as Vector3)).normalized()
+	_attach_stump_on_bone(p_short, local_nrm, float(mid_cut["radius"]) * 1.05, with_bone_stub, true, 1.0, local_pos, 0)
+	if blood_system != null and is_instance_valid(blood_system):
+		blood_system.spawn_catastrophic_burst(point, 0.45, launch_dir)
 
 
 ## Killing torso shot: rip the wall open over the hit so ribs and organs show,
@@ -1227,7 +1335,7 @@ func _attach_stump_on_bone(
 		stub.extra_cull_margin = 4.0
 		var br := clampf(radius * 0.24, 0.009, 0.022)
 		var bl := clampf(radius * 0.62, 0.024, 0.050)
-		stub.transform = Transform3D(rot.scaled(Vector3(br, bl, br)), local_offset - ax * (bl * 0.35))
+		stub.transform = Transform3D(rot.scaled_local(Vector3(br, bl, br)), local_offset - ax * (bl * 0.35))
 		ba.add_child(stub)
 
 	if with_blood_jet and blood_system != null and is_instance_valid(blood_system):
@@ -1881,7 +1989,7 @@ func _sync_anatomy_and_muscles() -> void:
 			if key == "Heart" and not _dead:
 				var pulse := 1.0 + 0.06 * pow(maxf(0.0, sin(_heartbeat_t * TAU * 1.45)), 3.0)
 				sc *= pulse
-			mi.global_transform = Transform3D(b.scaled(sc), w.origin + b * (entry["offset"] as Vector3))
+			mi.global_transform = Transform3D(b.scaled_local(sc), w.origin + b * (entry["offset"] as Vector3))
 
 
 func _reveal_zone_muscles(zone: StringName) -> void:

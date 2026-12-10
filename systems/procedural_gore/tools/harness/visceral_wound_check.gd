@@ -169,6 +169,14 @@ func _wounds() -> void:
 		if not smashed or dents.is_empty():
 			_failures.append("a sledgehammer blow at the dummy left no blunt wound")
 		player.call("equip_weapon", 0)
+	# 4b. A blade through the middle of the forearm takes it off there: the near
+	# half stays on the upper arm and the flying part starts at the cut.
+	var mid := await _mid_cut("LeftForeArm", "LeftHand", &"left_forearm")
+	print("VWOUND midcut near_part=%s gib_from_cut=%.3f" % [mid["near"], mid["gap"]])
+	if not bool(mid["near"]):
+		_failures.append("a blade through mid-forearm left no near part on the arm")
+	elif float(mid["gap"]) > 0.06:
+		_failures.append("the forearm gib starts %.3f m from the cut" % float(mid["gap"]))
 	# 5. More than 24 holes stay on the body, and each zone mask holds its own.
 	_dummy.call("reset_character")
 	await physics_frame
@@ -193,6 +201,38 @@ func _wounds() -> void:
 		_failures.append("the torso mask holds %d of %d wounds" % [bits, wounds.size()])
 	if _bit_count(arm_masks.x) + _bit_count(arm_masks.y) >= bits:
 		_failures.append("the forearm mask is not narrower than the torso's")
+
+
+## Blades the middle of a segment until it comes off; reports whether a near
+## part hangs on the body and how far the nearest limb gib vertex is from the cut.
+func _mid_cut(root_bone: String, tip_bone: String, zone: StringName) -> Dictionary:
+	_dummy.call("reset_character")
+	await physics_frame
+	var ragdoll: Object = _dummy.get("ragdoll")
+	var forward := _dummy.global_transform.basis.z.normalized()
+	# Joint to joint on the skeleton (the ragdoll reports body centres).
+	var sk := _dummy.get("skeleton") as Skeleton3D
+	var a := sk.global_transform * sk.get_bone_global_pose(VisceralMeshPartitioner.find_bone_clean(sk, root_bone)).origin
+	var b := sk.global_transform * sk.get_bone_global_pose(VisceralMeshPartitioner.find_bone_clean(sk, tip_bone)).origin
+	var cut := a.lerp(b, 0.5)
+	for stroke in 6:
+		_dummy.call("apply_hit", cut + forward * 0.04, forward, -forward, 60.0, 4.0, zone, root_bone, &"blade")
+		await physics_frame
+		if bool((_dummy.get("_zone_severed") as Dictionary).get(zone, false)):
+			break
+	var near := _dummy.find_children("*VisceralCutLimb_*", "", true, false).size() > 0
+	var gap := INF
+	# Added gibs take engine names (@RigidBody3D@n), so find them by type.
+	for g in root.find_children("*", "RigidBody3D", true, false):
+		if not (g is VisceralGib) or (g as VisceralGib).gib_kind != &"limb":
+			continue
+		var mi := (g as Node).get("mesh_instance") as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		var faces := mi.mesh.get_faces()
+		for i in range(0, faces.size(), 3):
+			gap = minf(gap, (mi.global_transform * faces[i]).distance_to(cut))
+	return {"near": near, "gap": gap}
 
 
 ## Strokes of `kind` into the left forearm until it comes off, at most 12.
@@ -317,6 +357,28 @@ func _stills(dir: String) -> void:
 	cam.look_at(chest_mid - Vector3(0.0, 0.1, 0.0), Vector3.UP)
 	cam.make_current()
 	await _save(dir, "09_sledge_marks")
+	# Cuts where the blade lands: mid-forearm on the left, mid-upper-arm on the right.
+	await _mid_cut("LeftForeArm", "LeftHand", &"left_forearm")
+	var sk := _dummy.get("skeleton") as Skeleton3D
+	var r_upper := sk.global_transform * sk.get_bone_global_pose(VisceralMeshPartitioner.find_bone_clean(sk, "RightArm")).origin
+	var r_fore := sk.global_transform * sk.get_bone_global_pose(VisceralMeshPartitioner.find_bone_clean(sk, "RightForeArm")).origin
+	var r_cut := r_upper.lerp(r_fore, 0.55)
+	for stroke in 3:
+		_dummy.call("apply_hit", r_cut + forward * 0.05, forward, -forward, 70.0, 4.0, &"right_upper_arm", "RightArm", &"blade")
+		await physics_frame
+	for i in 30:
+		await physics_frame
+	var l_elbow := sk.global_transform * sk.get_bone_global_pose(VisceralMeshPartitioner.find_bone_clean(sk, "LeftForeArm")).origin
+	cam.global_position = l_elbow + forward * 0.75 + Vector3(0.15, 0.1, 0.0)
+	cam.look_at(l_elbow, Vector3.UP)
+	cam.make_current()
+	await _save(dir, "10_mid_forearm_cut")
+	cam.global_position = r_cut + forward * 0.75 + Vector3(-0.15, 0.1, 0.0)
+	cam.look_at(r_cut, Vector3.UP)
+	await _save(dir, "11_mid_upper_arm_cut")
+	cam.global_position = chest_mid + forward * 2.2 + Vector3(0.0, 0.1, 0.0)
+	cam.look_at(chest_mid, Vector3.UP)
+	await _save(dir, "12_mid_cuts_wide")
 	print("VWOUND stills dir=%s" % ProjectSettings.globalize_path(dir))
 
 
