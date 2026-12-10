@@ -51,6 +51,13 @@ static func _ensure_resources() -> void:
 		_spark_material.emission_energy_multiplier = 3.0
 
 
+## The dust and spark materials, for a lab shader warm-up. Both are drawn as
+## particles, so a warm-up should draw them through a CPUParticles3D too.
+static func shared_materials() -> Array[StandardMaterial3D]:
+	_ensure_resources()
+	return [_dust_material, _spark_material]
+
+
 static func spawn(
 	parent: Node3D,
 	position: Vector3,

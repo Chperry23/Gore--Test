@@ -18,6 +18,11 @@ extends Node3D
 @export var event_feed_label: Label
 @export var help_panel: Control
 
+## Render layer the warm-up draws on. The player's camera leaves it out while
+## the warm-up runs, so hidden wound geometry never flashes on screen.
+const WARMUP_LAYER := 1 << 19
+const WARMUP_FRAMES := 4
+
 const SKELETON_GORE_SCRIPT := preload("res://systems/visceral_gore/scripts/skeleton_gore_body.gd")
 
 var targets: Array[VisceralCharacter] = []
@@ -29,6 +34,11 @@ var _events: Array[String] = []
 var _help_visible: bool = true
 var _warmup_node: Node3D
 var _warmup_frames: int = 0
+## Hidden gore geometry shown to the warm-up camera only: [node, visible, layers].
+var _warmup_shown: Array = []
+var _warmup_view_mask: int = 0
+## Blood multimeshes drawn with one instance during the warm-up: [multimesh, count].
+var _warmup_multimeshes: Array = []
 
 
 func _ready() -> void:
@@ -59,9 +69,12 @@ func _process(delta: float) -> void:
 		hit_marker.scale = Vector2.ONE * (1.0 + 0.35 * f)
 	if _warmup_node != null:
 		_warmup_frames += 1
-		if _warmup_frames >= 3:
-			_warmup_node.queue_free()
-			_warmup_node = null
+		if _warmup_frames >= WARMUP_FRAMES:
+			_finish_shader_warmup()
+		else:
+			# The blood system resets its counts on its own tick.
+			for entry in _warmup_multimeshes:
+				(entry[0] as MultiMesh).visible_instance_count = maxi(1, (entry[0] as MultiMesh).visible_instance_count)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -285,23 +298,65 @@ func _install_audio_limiter() -> void:
 	AudioServer.add_bus_effect(0, lim)
 
 
-## Pre-compiles all 4 Visceral Gore shaders during the first 3 rendered frames
-## so the very first gunshot / dismemberment / blood decal has zero GPU hitch.
+## Compiles every gore shader before the first shot. A shader variant is only
+## built the first time it is drawn, with the mesh, skin and lights it is drawn
+## with, so a quad alone does not cover a skinned wound interior or the blood
+## decal pool. For a few frames a small camera that sees the whole arena draws
+## one guard's hidden muscle and anatomy, the skeleton body's hidden insides and
+## cloth, and one blood decal and mist quad on a layer the player cannot see.
 func _start_shader_warmup() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	# A shader compiles on its first draw call, and only objects inside the
-	# camera frustum are drawn: the quads sit just past the near plane of the
-	# player's camera, too small to cover a pixel.
 	var view := player.camera if player != null else null
 	if view == null:
 		return
 	_warmup_node = Node3D.new()
 	_warmup_node.name = "ShaderWarmup"
-	_warmup_node.position = Vector3(0.0, 0.0, -0.3)
-	view.add_child(_warmup_node)
+	add_child(_warmup_node)
+	var port := SubViewport.new()
+	port.size = Vector2i(64, 64)
+	port.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_warmup_node.add_child(port)
+	var eye := Camera3D.new()
+	eye.fov = 120.0
+	eye.far = 60.0
+	port.add_child(eye)
+	eye.look_at_from_position(Vector3(0.0, 9.0, 7.5), Vector3(0.0, 0.8, -0.5))
+	_warmup_view_mask = view.cull_mask
+	view.cull_mask &= ~WARMUP_LAYER
+
+	# Every target, not one: a variant also depends on which lights reach it.
+	var roots: Array[Node] = []
+	roots.append_array(targets)
+	if skeleton_gore != null:
+		roots.append(skeleton_gore)
+	for root in roots:
+		for node in root.find_children("*", "GeometryInstance3D", true, false):
+			_show_for_warmup(node as GeometryInstance3D)
+	if blood_system != null:
+		# Droplets, spray and tissue bits are instanced draws, a variant of
+		# their own: each multimesh draws one instance while the warm-up runs.
+		for node in blood_system.find_children("*", "MultiMeshInstance3D", true, false):
+			var mmi := node as MultiMeshInstance3D
+			if mmi.multimesh == null or not mmi.is_visible_in_tree():
+				continue
+			_warmup_multimeshes.append([mmi.multimesh, mmi.multimesh.visible_instance_count])
+			_warmup_shown.append([mmi, mmi.visible, mmi.layers])
+			mmi.layers = WARMUP_LAYER
+		# One of each pooled quad is enough: they share one material per kind.
+		var seen := {}
+		for node in blood_system.find_children("*", "GeometryInstance3D", true, false):
+			var gi := node as GeometryInstance3D
+			if gi is MultiMeshInstance3D:
+				continue
+			if gi.is_visible_in_tree() or seen.has(gi.material_override):
+				continue
+			seen[gi.material_override] = true
+			_show_for_warmup(gi)
+
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.0005, 0.0005)
+	quad.size = Vector2(0.05, 0.05)
+	var loose: Array[Material] = []
 	for sh in [
 		VisceralCharacter.SHADER_OUTER,
 		VisceralCharacter.SHADER_MUSCLE,
@@ -310,9 +365,52 @@ func _start_shader_warmup() -> void:
 		VisceralBloodSystem.SHADER_DECAL,
 		VisceralBloodSystem.SHADER_MIST,
 	]:
-		var mi := MeshInstance3D.new()
-		mi.mesh = quad
 		var sm := ShaderMaterial.new()
 		sm.shader = sh
-		mi.material_override = sm
+		loose.append(sm)
+	if skeleton_gore != null and skeleton_gore.has_method("warmup_materials"):
+		loose.append_array(skeleton_gore.call("warmup_materials"))
+	loose.append(GoreProjectile.shared_tracer_material())
+	for material in loose:
+		var mi := MeshInstance3D.new()
+		mi.mesh = quad
+		mi.material_override = material
+		mi.layers = WARMUP_LAYER
 		_warmup_node.add_child(mi)
+		mi.global_position = Vector3(0.0, 1.0, 0.0)
+	for material in GoreImpactFx.shared_materials():
+		var puff := CPUParticles3D.new()
+		puff.mesh = quad
+		puff.material_override = material
+		puff.amount = 1
+		puff.layers = WARMUP_LAYER
+		_warmup_node.add_child(puff)
+		puff.global_position = Vector3(0.0, 1.0, 0.0)
+
+
+func _show_for_warmup(gi: GeometryInstance3D) -> void:
+	if gi == null or gi.is_visible_in_tree():
+		return
+	# A hidden parent would keep the node undrawn; those stay hidden.
+	var parent := gi.get_parent() as Node3D
+	if parent != null and not parent.is_visible_in_tree():
+		return
+	_warmup_shown.append([gi, gi.visible, gi.layers])
+	gi.layers = WARMUP_LAYER
+	gi.visible = true
+
+
+func _finish_shader_warmup() -> void:
+	for entry in _warmup_multimeshes:
+		(entry[0] as MultiMesh).visible_instance_count = entry[1]
+	_warmup_multimeshes.clear()
+	for entry in _warmup_shown:
+		var gi := entry[0] as GeometryInstance3D
+		if is_instance_valid(gi):
+			gi.visible = entry[1]
+			gi.layers = entry[2]
+	_warmup_shown.clear()
+	if player != null and player.camera != null:
+		player.camera.cull_mask = _warmup_view_mask
+	_warmup_node.queue_free()
+	_warmup_node = null

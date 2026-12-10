@@ -151,20 +151,25 @@ func _age_tracer(delta: float) -> void:
 	_tracer.visible = false
 
 
-func _build_tracer() -> void:
-	if _shared_tracer_mesh == null:
-		_shared_tracer_mesh = BoxMesh.new()
-		_shared_tracer_mesh.size = Vector3.ONE
+## The one tracer material every round shares; a lab shader warm-up draws it too.
+static func shared_tracer_material() -> StandardMaterial3D:
 	if _shared_tracer_material == null:
 		var material := StandardMaterial3D.new()
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		material.albedo_color = Color(1.0, 0.82, 0.45, 0.42)
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_shared_tracer_material = material
+	return _shared_tracer_material
+
+
+func _build_tracer() -> void:
+	if _shared_tracer_mesh == null:
+		_shared_tracer_mesh = BoxMesh.new()
+		_shared_tracer_mesh.size = Vector3.ONE
 	var tracer := MeshInstance3D.new()
 	tracer.name = "Tracer"
 	tracer.mesh = _shared_tracer_mesh
-	tracer.material_override = _shared_tracer_material
+	tracer.material_override = shared_tracer_material()
 	tracer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	tracer.visible = false
 	add_child(tracer)
