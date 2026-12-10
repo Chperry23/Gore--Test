@@ -24,6 +24,7 @@ const WARMUP_LAYER := 1 << 19
 const WARMUP_FRAMES := 4
 
 const SKELETON_GORE_SCRIPT := preload("res://systems/visceral_gore/scripts/skeleton_gore_body.gd")
+const GUARD_RIFLE := preload("res://systems/procedural_gore/assets/gun/rifle.glb")
 
 var targets: Array[VisceralCharacter] = []
 var primary_target: VisceralCharacter
@@ -168,6 +169,7 @@ func _spawn_targets() -> void:
 	t1.blood_system = blood_system
 	t1.world_debris = world_debris
 	t1.player_ref = player
+	t1.held_weapon = GUARD_RIFLE
 	add_child(t1)
 	t1.gore_event.connect(_on_gore_event)
 	t1.status_changed.connect(_on_status_changed)
@@ -185,6 +187,7 @@ func _spawn_targets() -> void:
 	t2.blood_system = blood_system
 	t2.world_debris = world_debris
 	t2.player_ref = player
+	t2.held_weapon = GUARD_RIFLE
 	add_child(t2)
 	t2.gore_event.connect(_on_gore_event)
 	t2.status_changed.connect(_on_status_changed)
@@ -201,6 +204,7 @@ func _spawn_targets() -> void:
 	t3.blood_system = blood_system
 	t3.world_debris = world_debris
 	t3.player_ref = player
+	t3.held_weapon = GUARD_RIFLE
 	add_child(t3)
 	t3.gore_event.connect(_on_gore_event)
 	t3.status_changed.connect(_on_status_changed)

@@ -67,6 +67,9 @@ const GROUP_VISCERAL_TARGET := &"visceral_target"
 ## bone) inside the body in place of the procedural ribcage, spine, cranium and
 ## long bones. Off falls back to the procedural insides only.
 @export var use_anatomy_model: bool = true
+## A long gun carried in the right hand; dropped when that arm is lost or the
+## body goes down. None leaves the hands empty.
+@export var held_weapon: PackedScene
 
 var blood_system: VisceralBloodSystem
 var world_debris: Node3D
@@ -187,6 +190,8 @@ func _physics_process(delta: float) -> void:
 	if ragdoll != null:
 		if not ragdoll.is_active():
 			_tick_locomotion(delta)
+		elif _crawl_time > 0.0:
+			_tick_crawl(delta)
 		ragdoll.sync_standing_hitboxes()
 
 
@@ -210,6 +215,10 @@ func reset_character() -> void:
 	_eviscerated_set.clear()
 	_stagger_time = 0.0
 	_stagger_vel = Vector3.ZERO
+	_limping = false
+	_crawl_time = 0.0
+	if held_weapon != null and skeleton != null:
+		_mount_weapon_when_posed()
 	_clear_wounds()
 	_clear_stumps()
 
@@ -495,6 +504,10 @@ func _apply_hit_impl(
 			if is_leg and was_standing:
 				_dead = true
 				_enter_ragdoll(bone_short, dir * clampf(impulse * 0.45, 2.0, 6.5), hit_pos)
+			# Losing a leg with the torso and head whole: they drag themselves on.
+			if is_leg and was_standing and _health > 0.0:
+				_crawl_time = CRAWL_SECONDS
+				_crawl_pulse = 0.6
 			# A limb that only just gave way hangs by skin and tendon for a moment.
 			_hang_next_sever = new_z_dmg < thresh * 1.4 and _rng.randf() < HANG_CHANCE
 			_sever_zone(zone, dir, impulse, true, hit_pos if _hit_kind != &"blunt" else Vector3.INF)
@@ -517,6 +530,9 @@ func _apply_hit_impl(
 			gore_event.emit("LEG GAVE OUT", "Shattered leg buckled under the body")
 			status_changed.emit(_health, max_health, String(zone).replace("_", " ").to_upper(), false)
 			return
+		if is_leg and new_z_dmg >= thresh * LIMP_AT and not _limping:
+			_limping = true
+			gore_event.emit("LIMPING", "Wounded leg drags")
 		if hits >= 2:
 			_spawn_impact_meat_chunk(hit_pos, nrm, dir, stage >= 2)
 
@@ -548,6 +564,7 @@ func _apply_hit_impl(
 func _enter_ragdoll(bone_short: String, impulse_vec: Vector3, hit_pos: Vector3) -> void:
 	if ragdoll == null or no_collapse:
 		return
+	_drop_weapon(impulse_vec * 0.15)
 	if _flinch != null:
 		_flinch.active = false
 		_flinch.clear_kicks()
@@ -883,6 +900,8 @@ func _sever_zone(zone: StringName, shot_dir: Vector3, impulse: float, with_bone_
 	var launch_dir := (shot_dir.normalized() * 0.65 + Vector3(_rng.randf_range(-0.25, 0.25), 0.35, _rng.randf_range(-0.25, 0.25))).normalized()
 	var launch_spd := clampf(1.5 + impulse * 0.14, 1.5, 3.2)
 
+	if zone == &"right_forearm" or zone == &"right_upper_arm" or zone == &"upper_torso":
+		_drop_weapon(shot_dir.normalized() * 0.8)
 	# Hide primary zone + bake its independent world-space gib!
 	_zone_severed[zone] = true
 	_open_parent_interior(zone)
@@ -989,6 +1008,28 @@ func _sever_zone(zone: StringName, shot_dir: Vector3, impulse: float, with_bone_
 
 	var label := String(zone).replace("_", " ").to_upper()
 	gore_event.emit(label + " SEVERED", "Detached cleanly into independent world physics")
+
+
+## Walk clip once a leg is badly hurt (and the speed it limps at).
+const LIMP_ANIMATION := &"guard/injured_walk"
+const LIMP_SPEED_SCALE := 0.55
+## A leg this damaged (share of its sever threshold) makes the guard limp.
+const LIMP_AT := 0.35
+## Seconds a guard who lost a leg keeps dragging itself before it stops.
+const CRAWL_SECONDS := 9.0
+## Bodies hauled forward on each crawl pulse.
+const CRAWL_HAUL := ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShoulder", "RightShoulder", "LeftArm", "RightArm"]
+## Seconds of pull after each reach, and its strength in m/s² (floor friction
+## is about 9).
+const CRAWL_HAUL_SECONDS := 0.38
+const CRAWL_PULL := 15.0
+var _crawl_haul := 0.0
+var _crawl_dir := Vector3.ZERO
+var _crawl_vigour := 1.0
+var _limping := false
+var _held: VisceralHeldWeapon
+var _crawl_time := 0.0
+var _crawl_pulse := 0.0
 
 
 ## Share of limb severs that leave the part hanging by tissue first.
@@ -2149,10 +2190,94 @@ func _tick_locomotion(delta: float) -> void:
 		_patrol_idx += 1
 		return
 	var step_dir := to_g.normalized()
-	position += step_dir * walk_speed * delta
+	var limp := _limping and animation_player != null and animation_player.has_animation(LIMP_ANIMATION)
+	position += step_dir * walk_speed * (LIMP_SPEED_SCALE if _limping else 1.0) * delta
 	rotation.y = lerp_angle(rotation.y, atan2(step_dir.x, step_dir.z), clampf(delta * 6.5, 0.0, 1.0))
-	if animation_player != null and animation_player.has_animation(walk_animation) and animation_player.current_animation != String(walk_animation):
-		animation_player.play(walk_animation, 0.22)
+	var walk := LIMP_ANIMATION if limp else walk_animation
+	if animation_player != null and animation_player.has_animation(walk) and animation_player.current_animation != String(walk):
+		animation_player.play(walk, 0.22)
+
+
+## On the floor without a leg: every pulse one arm reaches ahead and claws, the
+## chest is dragged after it and the head lifts, alternating arms, toward the
+## player when there is one. Weaker each pulse; stops when time runs out, both
+## arms are gone, or the head or body is destroyed.
+func _tick_crawl(delta: float) -> void:
+	if _obliterated or _bisected or _zone_severed.get(&"head", false):
+		_crawl_time = 0.0
+		return
+	_crawl_time -= delta
+	_crawl_pulse -= delta
+	if _crawl_haul > 0.0:
+		_crawl_haul -= delta
+		_haul_body(delta)
+	if _crawl_pulse > 0.0:
+		return
+	_crawl_pulse = _rng.randf_range(0.75, 1.05)
+	var chest := ragdoll.get_bone_body("Spine2")
+	if chest == null:
+		_crawl_time = 0.0
+		return
+	var goal := chest.global_position + global_transform.basis.z
+	if player_ref != null and is_instance_valid(player_ref):
+		goal = player_ref.global_position
+	var ahead := goal - chest.global_position
+	ahead.y = 0.0
+	if ahead.length_squared() < 0.04:
+		return
+	ahead = ahead.normalized()
+	var vigour := clampf(_crawl_time / CRAWL_SECONDS, 0.25, 1.0)
+	var arms: Array[String] = []
+	if not _zone_severed.get(&"left_forearm", false) and not _zone_severed.get(&"left_upper_arm", false):
+		arms.append("LeftHand")
+	if not _zone_severed.get(&"right_forearm", false) and not _zone_severed.get(&"right_upper_arm", false):
+		arms.append("RightHand")
+	if arms.is_empty():
+		_crawl_time = 0.0
+		return
+	var hand := arms[int(_crawl_time * 3.0) % arms.size()]
+	# The reaching hand goes first and plants; the body is hauled after it as a
+	# whole (a velocity change on every remaining piece), chest and head lifted.
+	var hand_body := ragdoll.get_bone_body(hand)
+	if hand_body is RigidBody3D:
+		(hand_body as RigidBody3D).apply_central_impulse((ahead * 2.2 + Vector3.UP * 1.2) * (hand_body as RigidBody3D).mass * vigour)
+	_crawl_dir = ahead
+	_crawl_vigour = vigour
+	_crawl_haul = CRAWL_HAUL_SECONDS
+
+
+## The haul after a reach: a steady pull on the torso, head and shoulders that
+## beats floor friction, with the chest and head lifted a little.
+func _haul_body(_delta: float) -> void:
+	for b_name in CRAWL_HAUL:
+		var body := ragdoll.get_bone_body(b_name) as RigidBody3D
+		if body == null:
+			continue
+		body.sleeping = false
+		var lift := 6.0 if (b_name == "Spine2" or b_name == "Neck" or b_name == "Head") else 1.5
+		body.apply_central_force((_crawl_dir * CRAWL_PULL + Vector3.UP * lift) * body.mass * _crawl_vigour)
+
+
+## The grip is placed from the idle pose, so mounting waits until the idle clip
+## has posed the hands.
+func _mount_weapon_when_posed() -> void:
+	if not is_inside_tree():
+		await ready
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not is_instance_valid(self) or skeleton == null or _dead:
+		return
+	if _held == null:
+		_held = VisceralHeldWeapon.new()
+		_held.setup(skeleton, held_weapon, global_transform.basis.z)
+	else:
+		_held.restore(global_transform.basis.z)
+
+
+func _drop_weapon(velocity: Vector3) -> void:
+	if _held != null and _held.is_held():
+		_held.drop(_debris_parent(), velocity + Vector3.UP * 0.4)
+		gore_event.emit("WEAPON DROPPED", "Lost the grip")
 
 
 func _capture_current_poses() -> Array[Transform3D]:
@@ -2435,6 +2560,7 @@ func _ensure_animations_loaded() -> void:
 	var clips := {
 		"rifle_walk_to_stop": "res://systems/procedural_gore/assets/character/guard/animations/rifle_walk_to_stop.fbx",
 		"standard_walk": "res://systems/procedural_gore/assets/character/guard/animations/standard_walk.fbx",
+		"injured_walk": "res://systems/procedural_gore/assets/character/guard/animations/injured_walk.fbx",
 	}
 	for cname in clips:
 		var path: String = clips[cname]

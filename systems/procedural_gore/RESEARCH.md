@@ -2697,3 +2697,22 @@ joints 62.1/45.8/29.8/56.1, impulse 0.780/0.675/0.567, cap OK, parts OK).
   dummy exactly (3,3,5). Head pops already existed (`_explode_head`) and were left as is.
 - The vertex dent now only moves the wounded face (|along normal| < 1.5 radii); it
   used to push in the far side of the body too.
+
+## 2026-12-10 phase 7: armed guards, limp, crawl
+
+- `VisceralCharacter.held_weapon` (the lab gives guards 01-03 the rifle; the dummy
+  stays empty-handed so the wound harness is unchanged). `VisceralHeldWeapon` mounts
+  it on a BoneAttachment3D of the right hand once the idle clip has posed the hands,
+  barrel between the left hand and the facing. It drops as a RigidBody3D (gib layer,
+  world mask) when the right forearm, right upper arm or upper torso goes, or when
+  the body ragdolls; reset puts it back in the hand.
+- Limp: a leg at 35% of its sever threshold switches the walk to
+  `guard/injured_walk` at 55% speed (this is the leg-hit "stumble"; partial physical
+  bones were not needed for it).
+- Crawl: losing a leg while alive gives 9 s of crawling: every 0.75-1.05 s one hand
+  reaches toward the player, then the torso, head and shoulders are pulled for
+  0.38 s at 15 m/s² (floor friction is ~9). An impulse-only version moved the chest
+  2-3 cm per pulse; the pull moves it ~0.3 m.
+- `visceral_wound_check -- guards <dir>`: `GUARDS rifle_held=true`,
+  `rifle_dropped=true rifle_y=0.03`, `limping=true anim=guard/injured_walk`,
+  `chest_moved=0.69` over 4 s of crawl.

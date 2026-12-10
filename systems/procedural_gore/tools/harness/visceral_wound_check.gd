@@ -3,6 +3,7 @@ extends SceneTree
 ##
 ##   godot --headless --path . -s res://systems/procedural_gore/tools/harness/visceral_wound_check.gd -- wounds
 ##   godot --path . -s res://systems/procedural_gore/tools/harness/visceral_wound_check.gd -- stills <dir>
+##   godot --path . -s res://systems/procedural_gore/tools/harness/visceral_wound_check.gd -- guards <dir>
 ##
 ## `wounds` drives the damage dummy through the public `apply_hit` and checks
 ## that repeated rounds in one hole erode deeper, that kinds shape the wound,
@@ -10,6 +11,9 @@ extends SceneTree
 ## holds its own wounds. `stills` needs a window: it photographs the dummy's
 ## chest before and after a pierce burst, a shotgun shred and a repeated
 ## pierce, and the arm, so the shaders compile and the look can be judged.
+## `guards` (windowed) photographs the armed guards: the rifle in hand, the rifle
+## dropping when the right forearm goes, a limp, and a legless guard crawling;
+## it prints GUARDS lines with the measured outcomes.
 
 const LAB := "res://systems/visceral_gore/scenes/visceral_lab.tscn"
 
@@ -33,6 +37,10 @@ func _run() -> void:
 	if _dummy == null:
 		print("VWOUND FAILED: no VisceralDummy in the lab")
 		quit(1)
+		return
+	if mode == "guards":
+		await _guards(args[1] if args.size() > 1 else "user://visceral_guards")
+		quit(0)
 		return
 	if mode == "stills":
 		await _stills(args[1] if args.size() > 1 else "user://visceral_stills")
@@ -491,3 +499,68 @@ func _save(dir: String, name: String) -> void:
 	var path := "%s/%s.png" % [ProjectSettings.globalize_path(dir), name]
 	image.save_png(path)
 	print("VWOUND still %s" % path)
+
+
+func _guards(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+	var g2 := _lab.find_child("VisceralGuard_02", true, false) as Node3D
+	var g1 := _lab.find_child("VisceralGuard_01", true, false) as Node3D
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.fov = 45.0
+	for i in 10:
+		await physics_frame
+	var fwd2 := g2.global_transform.basis.z.normalized()
+	var chest2 := g2.global_position + Vector3(0.0, 1.2, 0.0)
+	cam.global_position = chest2 + fwd2 * 1.9 + Vector3(0.5, 0.1, 0.0)
+	cam.look_at(chest2 - Vector3(0.0, 0.25, 0.0), Vector3.UP)
+	cam.make_current()
+	await _save(dir, "g1_rifle_in_hand")
+	var held: Object = g2.get("_held")
+	print("GUARDS rifle_held=%s" % [held != null and bool(held.call("is_held"))])
+	# Off goes the right forearm: the rifle falls.
+	var sk := g2.get("skeleton") as Skeleton3D
+	var ra := sk.global_transform * sk.get_bone_global_pose(VisceralMeshPartitioner.find_bone_clean(sk, "RightForeArm")).origin
+	var rh := sk.global_transform * sk.get_bone_global_pose(VisceralMeshPartitioner.find_bone_clean(sk, "RightHand")).origin
+	for stroke in 4:
+		g2.call("apply_hit", ra.lerp(rh, 0.5) + fwd2 * 0.04, fwd2, -fwd2, 70.0, 4.0, &"right_forearm", "RightForeArm", &"blade")
+		await physics_frame
+	for i in 70:
+		await physics_frame
+	await _save(dir, "g2_rifle_dropped")
+	var rifle := _lab.find_child("DroppedRifle", true, false) as Node3D
+	print("GUARDS rifle_dropped=%s rifle_y=%.2f" % [rifle != null, rifle.global_position.y if rifle != null else -1.0])
+	# Guard 01: a thigh wound makes it limp.
+	g1.call("apply_hit", g1.global_position + Vector3(0.1, 0.75, 0.12), Vector3.FORWARD, Vector3.BACK, 30.0, 3.0, &"left_thigh", "LeftUpLeg", &"pierce")
+	for i in 40:
+		await physics_frame
+	var ap := g1.get("animation_player") as AnimationPlayer
+	print("GUARDS limping=%s anim=%s" % [g1.get("_limping"), ap.current_animation if ap != null else ""])
+	cam.global_position = g1.global_position + Vector3(0.0, 1.3, 2.6)
+	cam.look_at(g1.global_position + Vector3(0.0, 0.9, 0.0), Vector3.UP)
+	await _save(dir, "g3_limping")
+	# Then the leg comes off: down, and dragging itself along.
+	var start := Vector3.ZERO
+	for stroke in 6:
+		g1.call("apply_hit", g1.global_position + Vector3(0.1, 0.75, 0.12), Vector3.FORWARD, Vector3.BACK, 70.0, 3.0, &"left_thigh", "LeftUpLeg", &"blade")
+		await physics_frame
+		if bool((g1.get("_zone_severed") as Dictionary).get(&"left_thigh", false)):
+			break
+	for i in 60:
+		await physics_frame
+	var rag: Object = g1.get("ragdoll")
+	start = rag.call("bone_world_position", "Spine2")
+	cam.global_position = start + Vector3(1.6, 1.2, 1.6)
+	cam.look_at(start, Vector3.UP)
+	cam.make_current()
+	for i in 240:
+		if i == 100:
+			await _save(dir, "g4a_crawl_reach")
+		await physics_frame
+	var moved: Vector3 = rag.call("bone_world_position", "Spine2") - start
+	moved.y = 0.0
+	print("GUARDS crawl_time_left=%.1f chest_moved=%.2f" % [g1.get("_crawl_time"), moved.length()])
+	var chest1: Vector3 = rag.call("bone_world_position", "Spine2")
+	cam.global_position = chest1 + Vector3(1.4, 1.1, 1.4)
+	cam.look_at(chest1, Vector3.UP)
+	await _save(dir, "g4b_crawled")

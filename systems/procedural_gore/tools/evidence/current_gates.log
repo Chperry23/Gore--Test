@@ -98,3 +98,4 @@ boot exit 0
 # 2026-12-10 phase 4 mid-limb cuts: all gates unchanged (weapons OK, standoff 510->474, settle 146 20/20, joints/impulse same, cap OK, parts OK 715/0), VWOUND OK midcut gap 0.014, boot 0
 # 2026-12-10 phase 5 hanging limbs: gates unchanged, VWOUND OK (hang gap 0.001, released), boot 0
 # 2026-12-10 phase 6 tunnels: gates unchanged, VWOUND OK (tunnel through=1 tube=0.42), boot 0
+# 2026-12-10 phase 7 rifles/limp/crawl: gates unchanged, VWOUND OK, guards mode OK (crawl 0.69 m/4 s), boot 0
