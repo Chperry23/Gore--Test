@@ -2016,6 +2016,9 @@ func _make_outer_material(orig: Material) -> ShaderMaterial:
 		var std := orig as StandardMaterial3D
 		if std.albedo_texture != null:
 			sm.set_shader_parameter("albedo_tex", std.albedo_texture)
+			# The guard's head texture is bare skin; body and gear are clothing.
+			var tex_name := (std.resource_name + " " + std.albedo_texture.resource_path.get_file()).to_lower()
+			sm.set_shader_parameter("under_cloth", not tex_name.contains("head"))
 			sm.set_shader_parameter("use_albedo_tex", true)
 		else:
 			sm.set_shader_parameter("use_albedo_tex", false)

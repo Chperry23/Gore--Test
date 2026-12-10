@@ -27,6 +27,10 @@ uniform float flesh_scale = 1.0;
 uniform float fat_amount = 1.0;
 uniform bool soak_enabled = true;
 uniform bool streaks_enabled = true;
+// True where this surface is clothing: a tear then shows a ragged band of skin
+// between the torn cloth and the meat. False on bare skin (head, hands).
+uniform bool under_cloth = true;
+uniform vec3 skin_tone : source_color = vec3(0.66, 0.46, 0.37);
 // World down expressed in bind space for this zone's bone, unit length. Set
 // every frame so rivulets run toward the floor on a fallen or posed body.
 uniform vec3 gravity_bind = vec3(0.0, -1.0, 0.0);
@@ -78,6 +82,7 @@ void fragment() {
 	float fat_lip = 0.0;
 	float collar = 0.0;
 	float fray = 0.0;
+	float skin = 0.0;
 	float near_w = 99.0;
 
 	int count = min(wound_count, 24);
@@ -165,6 +170,15 @@ void fragment() {
 		float fray_band = smoothstep(flesh_outer * 0.75, flesh_outer * 1.05, outer_d) * (1.0 - smoothstep(flesh_outer * 1.05, flesh_outer * 1.7, outer_d));
 		float threads = smoothstep(0.55, 0.82, noise2d(dir * 7.5 + vec2(seed * 2.2, e1 * 3.0)));
 		fray = max(fray, fray_band * threads * (1.0 - gap) * (inner_ratio < 0.02 ? 0.55 : 1.0));
+		// Skin under the cloth: a broken band at the outer edge of the meat, wider
+		// on a torn wound than on a clean puncture.
+		if (under_cloth) {
+			float skin_in = flesh_outer * (inner_ratio < 0.02 ? 0.80 : 0.72);
+			float band = smoothstep(skin_in, skin_in + flesh_outer * 0.14, outer_d + tear)
+				* (1.0 - smoothstep(flesh_outer * 0.98, flesh_outer * 1.14, outer_d + tear));
+			float patchy = smoothstep(0.28, 0.52, noise2d(dir * 5.3 + vec2(seed * 0.9, 7.7)));
+			skin = max(skin, band * patchy * (1.0 - gap * entry * 0.8));
+		}
 
 		// Blood soak follows the torn outline instead of a second perfect ring.
 		float soak_outer = flesh_outer * mix(1.15, 1.7, soak_grow);
@@ -224,6 +238,14 @@ void fragment() {
 		col = mix(col, meat, flesh);
 		total_wet = max(total_wet, flesh);
 		height *= flesh;
+	}
+	if (skin > 0.001) {
+		// Pale skin torn back from the meat, bruised dark and smeared with blood.
+		float mottle = noise2d(v_bind_pos.xz * 140.0 + vec2(v_bind_pos.y * 90.0, 3.1));
+		vec3 sk = mix(skin_tone, skin_tone * vec3(0.62, 0.42, 0.40), mottle * 0.5);
+		sk = mix(sk, vec3(0.40, 0.014, 0.010) * blood_tint, clamp(total_soak * 0.55 + lip_clot * 0.4, 0.0, 0.8));
+		col = mix(col, sk, skin * 0.85);
+		total_wet = max(total_wet, skin * 0.6);
 	}
 	// Cloth threads catch the light as pale frayed strands, then soak dark with blood.
 	col = mix(col, mix(base * 1.35 + vec3(0.06), fresh_blood * 0.8, total_soak * 0.6), fray * (1.0 - flesh) * 0.7);
