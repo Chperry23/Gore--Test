@@ -281,6 +281,72 @@ func spawn_impact(
 	return true
 
 
+## Ordinary hit. One tight cone along the shot, no floor decals. A rifle is
+## one of these; a shotgun pellet is the same puff, so the pattern is the count.
+func spawn_directional_puff(
+	position: Vector3, normal: Vector3, direction: Vector3, damage: float
+) -> void:
+	if blood_particles_per_hit <= 0:
+		return
+	var amount := 8
+	if damage >= 35.0:
+		amount = 11
+	_emit_particles(
+		"BloodPuff",
+		position,
+		normal,
+		{
+			"amount": amount,
+			"lifetime": 0.28,
+			"randomness": 0.35,
+			"spread": 14.0,
+			"velocity_min": 1.6,
+			"velocity_max": 3.4,
+			"gravity": Vector3(0.0, -9.8, 0.0),
+			"damping_min": 0.35,
+			"damping_max": 0.9,
+			"scale_min": 0.35,
+			"scale_max": 0.65,
+			"offset": 0.02,
+			"spray_direction": _spray_direction(normal, direction),
+			"align_y": true,
+		},
+		_blood_particle_mesh,
+		_blood_particle_material,
+		_blood_particle_color_ramp
+	)
+
+
+## Socket mist for a cut. The detached limb and its cap are the sever.
+func spawn_cut_puff(position: Vector3, normal: Vector3, direction: Vector3) -> void:
+	if blood_particles_per_hit <= 0:
+		return
+	_emit_particles(
+		"CutPuff",
+		position,
+		normal,
+		{
+			"amount": 6,
+			"lifetime": 0.34,
+			"randomness": 0.4,
+			"spread": 22.0,
+			"velocity_min": 1.1,
+			"velocity_max": 2.6,
+			"gravity": Vector3(0.0, -9.8, 0.0),
+			"damping_min": 0.4,
+			"damping_max": 1.0,
+			"scale_min": 0.4,
+			"scale_max": 0.75,
+			"offset": 0.02,
+			"spray_direction": _spray_direction(normal, direction),
+			"align_y": true,
+		},
+		_blood_particle_mesh,
+		_blood_particle_material,
+		_blood_particle_color_ramp
+	)
+
+
 ## A sever is a bigger burst plus a short, translucent mist.
 func spawn_sever_effect(position: Vector3, normal: Vector3, direction: Vector3) -> void:
 	spawn_impact(position, normal, direction, 90.0, true)
@@ -604,20 +670,24 @@ func _remember_impact(position: Vector3, normal: Vector3) -> void:
 	})
 
 
-## Spawn a pool under a world-space point. Used by the first impact and by the
-## bleeding tick under the hips.
-func spawn_pool_below(position: Vector3) -> void:
+## Spawn a pool under a world-space point. `sever_accent` marks the pool a
+## sever owns, so the decal cap retires the splats around it instead.
+func spawn_pool_below(position: Vector3, sever_accent: bool = false) -> void:
 	var hit := _ray_down(position, 4.0)
 	if hit.is_empty():
 		return
 	var normal: Vector3 = hit["normal"]
+	if sever_accent:
+		_mark_sever_pool = true
 	if _reuse_nearby_pool(hit["position"], normal):
 		# The duplicate pool is gone, but the draws it would have taken stay
-		# consumed so the back-spray later in this shot does not move.
+		# consumed so a later splat in this shot does not move.
 		_rng.randf_range(0.7, 1.1)
 		_consume_pool_draw()
+		_mark_sever_pool = false
 		return
 	_spawn_decal(hit["position"], normal, _rng.randf_range(0.7, 1.1), Vector3.ZERO, true)
+	_mark_sever_pool = false
 
 
 ## Blood that escaped the body and hit a nearby wall/floor behind it. This is

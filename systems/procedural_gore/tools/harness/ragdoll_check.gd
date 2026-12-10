@@ -25,7 +25,7 @@ const GUN_CAPTURE_DIR := "res://systems/procedural_gore/.backups/gun-captures"
 
 const BURST_FRAMES := [4, 16, 48, 120]
 const GRENADE_SCENE := preload("res://systems/procedural_gore/scenes/gore_grenade.tscn")
-const BLOOD_PRESENTATION := preload("res://systems/procedural_gore/tools/harness/blood_presentation_check.gd")
+const BLOOD_POOLS := preload("res://systems/procedural_gore/tools/harness/blood_pool_merge_check.gd")
 
 
 
@@ -65,6 +65,8 @@ func _ready() -> void:
 		weapon_slot = int(args[2])
 	elif args.size() >= 2 and args[0] == "check" and args[1] == "weapons":
 		mode = "weapons"
+	elif args.size() >= 2 and args[0] == "check" and args[1] == "blood-presentation":
+		mode = "blood-presentation"
 	elif args.size() >= 2 and args[0] == "check" and args[1] == "standoff":
 		mode = "standoff"
 	elif args.size() >= 2 and args[0] == "check" and args[1] == "cap":
@@ -79,8 +81,8 @@ func _ready() -> void:
 		mode = "reaction"
 	elif args.size() >= 2 and args[0] == "check" and args[1] == "ai":
 		mode = "ai"
-	elif args.size() >= 2 and args[0] == "check" and args[1] == "blood-presentation":
-		mode = "blood-presentation"
+	elif args.size() >= 2 and args[0] == "check" and args[1] == "blood-pools":
+		mode = "blood-pools"
 	elif args.size() >= 2 and args[0] == "look" and args[1] == "model":
 		mode = "model"
 	elif args.size() >= 2 and args[0] == "look" and args[1] == "rig":
@@ -132,7 +134,7 @@ func _physics_process(_delta: float) -> void:
 			custom_started = true
 			_run_weapon_mode()
 		return
-	if mode == "neck" or mode == "cap" or mode == "attach" or mode == "torso" or mode == "pieces" or mode == "parts" or mode == "parts_view" or mode == "outside" or mode == "rack" or mode == "gun" or mode == "weapons" or mode == "standoff" or mode == "wall" or mode == "joints" or mode == "impulse" or mode == "reaction" 	or mode == "ai" or mode == "rig" or mode == "fpbody" or mode == "bake" or mode == "sheet" or mode == "movie" or mode == "blood-presentation":
+	if mode == "neck" or mode == "cap" or mode == "attach" or mode == "torso" or mode == "pieces" or mode == "parts" or mode == "parts_view" or mode == "outside" or mode == "rack" or mode == "gun" or mode == "weapons" or mode == "standoff" or mode == "wall" or mode == "joints" or mode == "impulse" or mode == "reaction" 	or mode == "ai" or mode == "rig" or mode == "fpbody" or mode == "bake" or mode == "sheet" or mode == "movie" or mode == "blood-presentation" or mode == "blood-pools":
 		if frame >= 3 and not custom_started:
 			custom_started = true
 			_run_weapon_mode()
@@ -464,7 +466,13 @@ func _run_weapon_mode() -> void:
 	elif mode == "movie":
 		failed = not (await _probe_sheet(false))
 	elif mode == "blood-presentation":
-		failed = not (await _check_blood_presentation())
+		var blood_probe: Node = load(
+			"res://systems/procedural_gore/tools/harness/blood_presentation_check.gd"
+		).new()
+		add_child(blood_probe)
+		failed = not await blood_probe.run(self)
+	elif mode == "blood-pools":
+		failed = not (await _check_blood_pools())
 	else:
 		failed = not (await _check_weapons())
 	get_tree().quit(1 if failed else 0)
@@ -3199,8 +3207,8 @@ func _check_ai() -> bool:
 
 
 
-func _check_blood_presentation() -> bool:
-	var probe: Node = BLOOD_PRESENTATION.new()
+func _check_blood_pools() -> bool:
+	var probe: Node = BLOOD_POOLS.new()
 	add_child(probe)
 	var ok: bool = await probe.run(room)
 	probe.queue_free()

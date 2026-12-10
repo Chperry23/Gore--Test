@@ -125,16 +125,21 @@ func extract(
 			)
 
 		# A neck cut crosses the shirt collar as well as the neck skin. A surface
-		# whose lowest point is more than 0.12 m below the cut is clothing or
-		# body the head must not carry, so on a head cut it stays whole on the
-		# body: garment ownership keeps the collar with the rest of the mesh
-		# instead of riding the severed head. The head surface itself keeps the
-		# plane cut for its lid, and its cap stays inside the flesh-neck limit.
+		# with no sever-bone weight whose lowest point is more than 0.12 m below
+		# the cut is clothing, so it stays whole on the body. A surface that
+		# still carries the head (including the single shell left by an earlier
+		# region cut) is plane-cut, or the head would stay on the neck.
 		if not ownership and head_ownership:
+			var carries_sever_bone := false
+			for bone_idx in dominant:
+				if bone_set.has(bone_idx):
+					carries_sever_bone = true
+					break
 			var surface_min_y := INF
-			for world_vertex in world_vertices:
-				surface_min_y = minf(surface_min_y, world_vertex.y)
-			if surface_min_y < cut_center.y - 0.12:
+			if not carries_sever_bone:
+				for world_vertex in world_vertices:
+					surface_min_y = minf(surface_min_y, world_vertex.y)
+			if not carries_sever_bone and surface_min_y < cut_center.y - 0.12:
 				var kept_flags := (
 					Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if bones_per_vertex == 8 else 0
 				)

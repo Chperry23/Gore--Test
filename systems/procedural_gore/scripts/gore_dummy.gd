@@ -22,6 +22,21 @@ const GIB_REGISTERED_META := &"gore_landing_registered"
 ## garment rung crossing the same plane at about twice the radius. Cut loops
 ## wider than this keep their retained-body cover but are left off the gib lid.
 const HEAD_GIB_CAP_RADIUS := 0.085
+const GARMENT_SHADER := preload("res://systems/procedural_gore/shaders/garment_inside.gdshader")
+## Lab styles, selected with keys 5-8. 0 is the gate path: headless checks
+## leave `gore_style` here. 1 opens two shirt holes. 2 spews and flops on a
+## break. 3 keeps the target up until the scaled region limit.
+const GORE_STYLE_NAMES := ["CURRENT", "LEFT 4 DEAD", "HAPPY WHEELS", "TANKY"]
+const GORE_STYLE_CURRENT := 0
+const GORE_STYLE_LEFT_4_DEAD := 1
+const GORE_STYLE_HAPPY_WHEELS := 2
+const GORE_STYLE_TANKY := 3
+## A rifle hit stays a wound. The limb leaves once region damage reaches this
+## multiple of the exported limit.
+const TANKY_SEVER_SCALE := 2.5
+## Shirt opening for style 1, metres. Two holes, then later hits only mark.
+const STYLE_HOLE_RADIUS := 0.10
+const STYLE_HOLE_CAP := 2
 
 ## The fresh-blood film on a severed piece: one source for the shared gib skin
 ## material, the per-surface copy and the dry reset, so the wet look cannot
@@ -346,6 +361,12 @@ var _gib_physics_material: PhysicsMaterial
 var _burst_in_progress := false
 var _burst_triggered := false
 var _injured_left := 0.0
+## See GORE_STYLE_* . The lab sets this; a reset keeps it so the next life
+## uses the same style.
+var gore_style: int = GORE_STYLE_CURRENT
+var _style_wounds: Array[Dictionary] = []
+var _cavity_root: BoneAttachment3D
+var _organ_source: GoreGibBuilder
 
 func _ready() -> void:
 	_adopt_profile()
@@ -597,6 +618,10 @@ func apply_shot(
 	if not region_health.has(String(region)):
 		region = &"torso"
 	if is_region_severed(region):
+		# Happy Wheels: the piece that already left can break again. Health
+		# stays ignored so a missing region does not take a second dose.
+		if gore_style == GORE_STYLE_HAPPY_WHEELS and _is_limb_region(region):
+			_break_loose_piece(hit_position, hit_normal, direction, impulse, region)
 		return {
 			"region": region,
 			"damage": 0.0,
@@ -610,9 +635,10 @@ func apply_shot(
 	var applied_damage: float = maxf(damage, 0.0) * multiplier
 	_region_damage[String(region)] = get_region_damage(region) + applied_damage
 	_total_health = maxf(0.0, _total_health - applied_damage)
-	var should_sever: bool = (
-		get_region_damage(region) >= float(region_health.get(String(region), 100.0))
-	)
+	var sever_limit := float(region_health.get(String(region), 100.0))
+	if gore_style == GORE_STYLE_TANKY:
+		sever_limit *= TANKY_SEVER_SCALE
+	var should_sever: bool = get_region_damage(region) >= sever_limit
 	var was_ragdolled := _ragdoll_active
 	var severed: bool = false
 	if should_sever:
@@ -626,29 +652,75 @@ func apply_shot(
 	_settle.release_lock()
 	# A cut, a kill and a burst put the body down; a wound does not. The hit
 	# that leaves the target standing plays the injured clip, and the ragdoll
-	# starts only through `collapse()`.
-	if severed or _total_health <= 0.0:
+	# starts only through `collapse()`. Tanky keeps a limb-loss target on its
+	# feet until the head, the torso or the last health point goes.
+	var stays_up := (
+		gore_style == GORE_STYLE_TANKY
+		and severed
+		and region != &"head"
+		and region != &"torso"
+		and _total_health > 0.0
+	)
+	if (severed or _total_health <= 0.0) and not stays_up:
 		collapse()
 	else:
 		react_injured()
 	_apply_bullet_push(
 		region, bone_name, hit_position, direction, impulse, applied_damage, not was_ragdolled
 	)
+	# A wound is a short directional puff plus the bone-space mark. A floor
+	# pool and the bleed window belong to a sever or an elimination. One pool
+	# per serious hit: a burst that is about to run already emits its own.
+	var torso_limit := float(region_health.get("torso", 190.0))
+	if gore_style == GORE_STYLE_TANKY:
+		torso_limit *= TANKY_SEVER_SCALE
+	var torso_crossed := get_region_damage(&"torso") >= torso_limit
+	var health_after := 0.0 if torso_crossed else _total_health
+	var becomes_dead := (
+		not _dead and (health_after <= 0.0 or (region == &"head" and severed))
+	)
+	var will_burst := (
+		becomes_dead
+		and lethal_torso_burst
+		and region == &"torso"
+		and health_after <= 0.0
+		and not _burst_triggered
+	)
+	var serious := severed or becomes_dead
 	if blood:
-		blood.start_bleeding(_bleed_anchor())
-		# Damage, the wound clip, and the bone mark already ran. A repeated
-		# contact in the same neighborhood keeps the pool and the wound, and
-		# does not stack a second spray. A sever still emits above this.
-		var emitted := true
-		if not severed:
-			emitted = blood.spawn_impact(hit_position, hit_normal, direction, applied_damage, false)
-		blood.spawn_pool_below(hit_position)
-		if emitted:
-			if world_surface:
-				blood.spawn_world_splat(hit_position, hit_normal, _rng.randf_range(0.3, 0.6), direction)
-			else:
-				blood.spawn_back_spray(hit_position, direction)
+		if gore_style == GORE_STYLE_LEFT_4_DEAD:
+			# Blood stays on the body until the target dies. The hole is the hit.
+			if not severed:
+				blood.spawn_directional_puff(hit_position, hit_normal, direction, applied_damage)
+			if becomes_dead:
+				blood.start_bleeding(_bleed_anchor())
+				if not will_burst:
+					blood.spawn_pool_below(hit_position, severed)
+		elif gore_style == GORE_STYLE_HAPPY_WHEELS:
+			# A large break lays its own pool inside the sever effect.
+			if not severed:
+				blood.spawn_directional_puff(hit_position, hit_normal, direction, applied_damage)
+			if severed or becomes_dead:
+				blood.start_bleeding(_bleed_anchor())
+			if becomes_dead and not severed and not will_burst:
+				blood.spawn_pool_below(hit_position, severed)
+		else:
+			if not severed:
+				blood.spawn_directional_puff(hit_position, hit_normal, direction, applied_damage)
+			if serious:
+				blood.start_bleeding(_bleed_anchor())
+				if not will_burst:
+					blood.spawn_pool_below(hit_position, severed)
+		if world_surface:
+			blood.spawn_world_splat(hit_position, hit_normal, _rng.randf_range(0.3, 0.6), direction)
 	if not world_surface and not severed and wound_enabled and blood:
+		var mark_cap := max_bullet_wounds
+		var mark_radius := wound_radius
+		if gore_style == GORE_STYLE_LEFT_4_DEAD:
+			mark_cap = mini(STYLE_HOLE_CAP, max_bullet_wounds)
+			mark_radius = maxf(wound_radius, STYLE_HOLE_RADIUS * 0.55)
+		elif gore_style == GORE_STYLE_TANKY:
+			mark_radius = wound_radius * 1.25
 		blood.add_bullet_wound(
 			skeleton,
 			Callable(self, "_current_bone_pose"),
@@ -656,10 +728,12 @@ func apply_shot(
 			hit_normal,
 			region,
 			bone_name,
-			wound_radius,
-			max_bullet_wounds
+			mark_radius,
+			mark_cap
 		)
-	if get_region_damage(&"torso") >= float(region_health.get("torso", 190.0)):
+		if gore_style == GORE_STYLE_LEFT_4_DEAD:
+			_open_style_hole(hit_position, hit_normal, region, bone_name)
+	if get_region_damage(&"torso") >= torso_limit:
 		_total_health = 0.0
 	var was_dead := _dead
 	if not _dead and (_total_health <= 0.0 or region == &"head" and severed):
@@ -709,6 +783,11 @@ func reset_dummy() -> void:
 	_push_budget = 1.0
 	_pending_pushes.clear()
 	mesh_instance.mesh = _original_mesh
+	_style_wounds.clear()
+	if _cavity_root != null and is_instance_valid(_cavity_root):
+		_cavity_root.free()
+	_cavity_root = null
+	_write_hole_uniforms(0, Vector3.ZERO, Vector3.ZERO)
 	_region_damage.clear()
 	_severed.clear()
 	_dead = false
@@ -942,7 +1021,7 @@ func _apply_skin_material() -> void:
 			continue
 		if source.albedo_texture != null:
 			var inside := ShaderMaterial.new()
-			inside.shader = preload("res://systems/procedural_gore/shaders/garment_inside.gdshader")
+			inside.shader = GARMENT_SHADER
 			inside.set_shader_parameter("albedo_tex", source.albedo_texture)
 			inside.set_shader_parameter("albedo_tint", source.albedo_color)
 			inside.set_shader_parameter("roughness", source.roughness)
@@ -1239,6 +1318,9 @@ func _sever_region(
 	mesh_instance.mesh = body_mesh
 	_stump_geometry.clip_interior_fill(cut_frame)
 	var gib_mesh: ArrayMesh = extracted["gib_mesh"]
+	var gib_before := 0
+	if debris_root:
+		gib_before = debris_root.get_child_count()
 	if gib_mesh.get_surface_count() > 0:
 		var details := {
 			"mass": float(mass_by_region.get(String(region), 4.0)),
@@ -1265,6 +1347,8 @@ func _sever_region(
 				cut_frame,
 				float(cut_frame.get("world_radius", 0.0))
 			)
+	if gore_style == GORE_STYLE_HAPPY_WHEELS:
+		_loosen_new_gibs(gib_before)
 	var body_cap_mesh: ArrayMesh = extracted.get("body_cap_mesh") as ArrayMesh
 	var use_skinned_cap := (
 		body_cap_mesh != null and bool(_stump_geometry.stump_policy(region).get("skinned_cap", true))
@@ -1309,7 +1393,13 @@ func _sever_region(
 	_free_severed_physical_bones(bone_set)
 	var cut_velocity := direction * 1.7
 	if blood:
-		blood.spawn_sever_effect(hit_position, hit_normal, cut_velocity.normalized())
+		var spray := cut_velocity.normalized()
+		if gore_style == GORE_STYLE_HAPPY_WHEELS:
+			# A large part leaving is the spew. The other styles keep the
+			# short socket puff; the shot lays the one floor pool.
+			blood.spawn_sever_effect(hit_position, hit_normal, spray)
+		else:
+			blood.spawn_cut_puff(hit_position, hit_normal, spray)
 	limb_severed.emit(region)
 	return true
 
@@ -1343,7 +1433,18 @@ func _free_severed_physical_bones(bone_set: Dictionary) -> void:
 			physical_bone.free()
 		_physical_bones.erase(bone_name)
 
+func set_gore_style(index: int) -> void:
+	gore_style = posmod(index, GORE_STYLE_NAMES.size())
+	_sync_style_holes()
+
+
+func gore_style_name() -> String:
+	return "%d  %s" % [5 + gore_style, GORE_STYLE_NAMES[gore_style]]
+
+
 func _process(delta: float) -> void:
+	if gore_style == GORE_STYLE_LEFT_4_DEAD and not _style_wounds.is_empty():
+		_sync_style_holes()
 	if _push_budget < 1.0:
 		_push_budget = minf(1.0, _push_budget + delta * PUSH_BUDGET_RECOVERY)
 	if _ragdoll_active:
@@ -1383,3 +1484,154 @@ func _apply_gib_trail(position: Vector3, normal: Vector3, size: float, effect_st
 	if effect_stamp != _effect_stamp or blood == null:
 		return
 	blood.spawn_trail_splat(position, normal, size)
+
+
+func _is_limb_region(region: StringName) -> bool:
+	var name := String(region)
+	return name.ends_with("arm") or name.ends_with("leg")
+
+
+## A second shot on a limb that already left. Impact only: no sever cloud.
+func _break_loose_piece(
+	hit_position: Vector3,
+	hit_normal: Vector3,
+	direction: Vector3,
+	impulse: float,
+	region: StringName
+) -> void:
+	if blood:
+		blood.spawn_impact(hit_position, hit_normal, direction, 28.0, false, true)
+	if _gib_presentation == null or debris_root == null:
+		return
+	var before := debris_root.get_child_count()
+	_gib_presentation.spawn_secondary_chunks(
+		hit_position,
+		direction,
+		_launch_speed(0.7, impulse),
+		region
+	)
+	_loosen_new_gibs(before)
+
+
+## Detached pieces from this break use a soft hinge feel: low damp, capped spin.
+func _loosen_new_gibs(previous_count: int) -> void:
+	if debris_root == null:
+		return
+	for index in range(previous_count, debris_root.get_child_count()):
+		var gib := debris_root.get_child(index) as GoreGib
+		if gib == null:
+			continue
+		gib.linear_damp = 0.08
+		gib.angular_damp = 0.05
+		gib.angular_velocity += Vector3(
+			_rng.randf_range(-4.0, 4.0),
+			_rng.randf_range(-4.0, 4.0),
+			_rng.randf_range(-4.0, 4.0)
+		)
+
+
+func _open_style_hole(
+	hit_position: Vector3,
+	hit_normal: Vector3,
+	region: StringName,
+	bone_name: StringName
+) -> void:
+	if _style_wounds.size() < STYLE_HOLE_CAP:
+		var bone_idx := _style_bone_index(bone_name, region)
+		if bone_idx >= 0:
+			var bone_xform := skeleton.global_transform * _current_bone_pose(bone_idx)
+			_style_wounds.append({
+				"bone": bone_idx,
+				"local": bone_xform.affine_inverse() * hit_position,
+			})
+	if region == &"torso":
+		_seat_cavity(hit_position, hit_normal, bone_name)
+	_sync_style_holes()
+
+
+func _style_bone_index(bone_name: StringName, region: StringName) -> int:
+	if skeleton == null:
+		return -1
+	var idx := skeleton.find_bone(String(bone_name))
+	if idx >= 0:
+		return idx
+	idx = skeleton.find_bone(String(sever_root_bones.get(String(region), "")))
+	if idx >= 0:
+		return idx
+	return skeleton.find_bone(String(torso_segment()[0]))
+
+
+func _seat_cavity(hit_position: Vector3, hit_normal: Vector3, bone_name: StringName) -> void:
+	if _cavity_root != null or skeleton == null:
+		return
+	var bone_idx := _style_bone_index(bone_name, &"torso")
+	if bone_idx < 0:
+		return
+	if _organ_source == null:
+		_organ_source = GoreGibBuilder.new()
+	var attach := BoneAttachment3D.new()
+	attach.name = "CavityOrgans"
+	attach.bone_name = skeleton.get_bone_name(bone_idx)
+	skeleton.add_child(attach)
+	var bone_xform := skeleton.global_transform * _current_bone_pose(bone_idx)
+	var into := bone_xform.affine_inverse().basis * (-hit_normal)
+	if into.length_squared() < 0.0001:
+		into = Vector3(0.0, 0.0, 1.0)
+	into = into.normalized()
+	var seat := bone_xform.affine_inverse() * hit_position + into * 0.06
+	_add_seated_organ(attach, _organ_source.build_heart(), seat)
+	_add_seated_organ(attach, _organ_source.build_lungs(), seat + into * 0.03 + Vector3(0.0, 0.04, 0.0))
+	_cavity_root = attach
+
+
+func _add_seated_organ(parent: Node3D, built: Dictionary, local_position: Vector3) -> void:
+	var mesh: Mesh = built.get("mesh")
+	if mesh == null:
+		return
+	var organ := MeshInstance3D.new()
+	organ.mesh = mesh
+	organ.position = local_position
+	organ.material_override = _organ_material
+	organ.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(organ)
+
+
+func _sync_style_holes() -> void:
+	var count := 0
+	var center_0 := Vector3.ZERO
+	var center_1 := Vector3.ZERO
+	if gore_style == GORE_STYLE_LEFT_4_DEAD and skeleton != null:
+		count = mini(_style_wounds.size(), STYLE_HOLE_CAP)
+		if count > 0:
+			center_0 = _wound_world(_style_wounds[0])
+		if count > 1:
+			center_1 = _wound_world(_style_wounds[1])
+	_write_hole_uniforms(count, center_0, center_1)
+	if _cavity_root != null and is_instance_valid(_cavity_root):
+		_cavity_root.visible = gore_style == GORE_STYLE_LEFT_4_DEAD and count > 0
+
+
+func _wound_world(wound: Dictionary) -> Vector3:
+	var bone_idx := int(wound.get("bone", -1))
+	var local: Vector3 = wound.get("local", Vector3.ZERO)
+	if bone_idx < 0:
+		return global_position
+	return skeleton.global_transform * _current_bone_pose(bone_idx) * local
+
+
+func _write_hole_uniforms(count: int, center_0: Vector3, center_1: Vector3) -> void:
+	if mesh_instance != null and mesh_instance.mesh != null:
+		for surface in mesh_instance.mesh.get_surface_count():
+			var mat := mesh_instance.mesh.surface_get_material(surface) as ShaderMaterial
+			if mat == null or mat.shader != GARMENT_SHADER:
+				continue
+			_set_hole_params(mat, count, center_0, center_1)
+	if _lining_material != null:
+		_set_hole_params(_lining_material, count, center_0, center_1)
+
+
+func _set_hole_params(mat: ShaderMaterial, count: int, center_0: Vector3, center_1: Vector3) -> void:
+	mat.set_shader_parameter("wound_count", count)
+	mat.set_shader_parameter("wound_center_0", center_0)
+	mat.set_shader_parameter("wound_center_1", center_1)
+	mat.set_shader_parameter("wound_hole_radius", STYLE_HOLE_RADIUS)
