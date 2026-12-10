@@ -348,6 +348,59 @@ func spawn_built(
 	)
 
 
+## Eviscerates a specific internal organ or rib directly out of an open cavity
+## as an independent, shootable world-space physics GoreGib.
+func spawn_eviscerated_organ(
+	organ_key: String,
+	origin: Vector3,
+	direction: Vector3,
+	launch_speed: float
+) -> GoreGib:
+	var built: Dictionary = {}
+	var mat: Material = _organ_material
+	var kind := "organ"
+	match organ_key:
+		"Heart":
+			built = _builder.build_heart()
+		"Lungs":
+			built = _builder.build_lungs()
+		"Viscera":
+			built = _builder.build_viscera_coils()
+		"Rib":
+			built = _builder.build_rib()
+			mat = _bone_material
+			kind = "bone"
+		"Vertebra":
+			built = _builder.build_vertebra()
+			mat = _bone_material
+			kind = "bone"
+		_:
+			built = _builder.build_chunk(_rng)
+			mat = _chunk_material
+			kind = "chunk"
+	if built.is_empty():
+		return null
+	var spill_dir := direction
+	if spill_dir.length_squared() < 0.000001:
+		spill_dir = Vector3.FORWARD
+	spill_dir = (spill_dir.normalized() * 0.8 + Vector3.UP * 0.35).normalized()
+	return _spawn(
+		built["mesh"],
+		origin + spill_dir * 0.03,
+		built["points"],
+		spill_dir,
+		launch_speed,
+		{
+			"material": mat,
+			"overlay": kind == "chunk",
+			"kind": kind,
+			"wound": true,
+			"trail": true,
+			"mass": 0.55 if kind == "organ" else 0.35,
+		}
+	)
+
+
 ## Harness-only: four frozen pieces using the real cached meshes and the shared
 ## gib materials, placed after the ragdoll has settled. No random stream, no
 ## physics step and no budget entry; the `look ragdoll` dry/wet stills use them
@@ -550,6 +603,7 @@ func _add_chain_hinge(
 	var parent := body_a.get_parent()
 	var joint := HingeJoint3D.new()
 	joint.name = "LimbChainHinge"
+	joint.top_level = true
 	parent.add_child(joint)
 	var z := axis.normalized()
 	if z.length_squared() < 0.000001:
@@ -834,6 +888,10 @@ func _spawn(
 				continue
 			var own := mesh.surface_get_material(surface)
 			if own != null and own.has_meta(&"gore_lining"):
+				# Decouple detached limb's interior lining from the body's live
+				# wound_data_tex so future body wounds never scissor holes in it.
+				if _organ_material != null:
+					mesh_instance.set_surface_override_material(surface, _organ_material)
 				continue
 			# A gib surface keeps the atlas of the surface it came from. The body's
 			# textured surfaces are its garment shader; each material is copied
@@ -855,6 +913,9 @@ func _spawn(
 		cap_instance.mesh = cap_mesh
 		gib.add_child(cap_instance)
 	gib.splat_size = clampf(0.24 + sqrt(float(points.size())) * 0.012, 0.22, 0.7)
+	# Detached limbs, organs, and chunks live independently in world space so
+	# moving/rotating the character model never drags or rotates detached parts.
+	gib.top_level = true
 	_target.register_gib(gib)
 	if _target.debris_root:
 		_target.debris_root.add_child(gib)
@@ -890,19 +951,21 @@ func _spawn(
 		gib.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 		var center_of_mass: Vector3 = options.get("center_of_mass", Vector3.ZERO)
 		gib.center_of_mass = center_of_mass
-	# A limb leaves along the shot: no pop-up, about ±1.2 rad/s. A chunk keeps
-	# a wider cone and about ±2.5 rad/s.
+	# Grounded non-explosive dismemberment: limbs shear off and drop heavily
+	# under gravity beside the body instead of rocketing across the room.
 	if limb:
 		var limb_dir := direction
 		if limb_dir.length_squared() > 0.000001:
 			limb_dir = limb_dir.normalized()
 		else:
 			limb_dir = Vector3.FORWARD
+		if limb_dir.y > 0.12:
+			limb_dir = Vector3(limb_dir.x, minf(limb_dir.y * 0.35, 0.12), limb_dir.z).normalized()
 		gib.linear_velocity = limb_dir * launch_speed
 		gib.angular_velocity = Vector3(
-			_rng.randf_range(-1.2, 1.2),
-			_rng.randf_range(-1.2, 1.2),
-			_rng.randf_range(-1.2, 1.2)
+			_rng.randf_range(-0.9, 0.9),
+			_rng.randf_range(-0.9, 0.9),
+			_rng.randf_range(-0.9, 0.9)
 		)
 	elif not bool(options.get("pop", true)):
 		var quiet_dir := direction
@@ -922,17 +985,19 @@ func _spawn(
 			launch_dir = (
 				launch_dir
 				+ Vector3(
-					_rng.randf_range(-0.12, 0.12),
-					_rng.randf_range(-0.03, 0.10),
-					_rng.randf_range(-0.12, 0.12)
+					_rng.randf_range(-0.14, 0.14),
+					_rng.randf_range(-0.04, 0.08),
+					_rng.randf_range(-0.14, 0.14)
 				)
 			).normalized()
+		var grounded_speed := minf(launch_speed, 2.2) if bool(options.get("wound", false)) else launch_speed
+		var lift := _rng.randf_range(0.10, 0.45) if bool(options.get("wound", false)) else _rng.randf_range(0.35, 1.0)
 		gib.linear_velocity = (
-			launch_dir * launch_speed * _rng.randf_range(0.92, 1.08)
-			+ Vector3.UP * _rng.randf_range(0.4, 1.2)
+			launch_dir * grounded_speed * _rng.randf_range(0.88, 1.06)
+			+ Vector3.UP * lift
 		)
 		gib.angular_velocity = Vector3(
-			_rng.randf_range(-2.5, 2.5), _rng.randf_range(-2.5, 2.5), _rng.randf_range(-2.5, 2.5)
+			_rng.randf_range(-2.2, 2.2), _rng.randf_range(-2.2, 2.2), _rng.randf_range(-2.2, 2.2)
 		)
 	_budget.limit = _target.max_active_gibs
 	_budget.track(gib, String(options.get("kind", "")) == "limb")

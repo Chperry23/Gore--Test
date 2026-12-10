@@ -2,9 +2,53 @@ class_name GoreImpactFx
 extends RefCounted
 
 ## The little puff a travelling round leaves on a world surface: a short burst
-## of dust/plaster chips along the surface normal plus a few bright sparks. It is
-## deliberately cheap, one-shot, and lives under the room's effect parent so the
-## room reset can clear it with the rest of the gun effects.
+## of dust/plaster chips along the surface normal plus a few bright sparks.
+## Meshes, materials and gradients are cached statically so rapid fire allocates
+## zero GPU resources per impact.
+
+static var _dust_mesh: SphereMesh
+static var _dust_material: StandardMaterial3D
+static var _dust_ramp: Gradient
+static var _spark_mesh: SphereMesh
+static var _spark_material: StandardMaterial3D
+
+
+static func _ensure_resources() -> void:
+	if _dust_mesh == null:
+		_dust_mesh = SphereMesh.new()
+		_dust_mesh.radius = 0.012
+		_dust_mesh.height = 0.024
+		_dust_mesh.radial_segments = 4
+		_dust_mesh.rings = 2
+	if _dust_material == null:
+		_dust_material = StandardMaterial3D.new()
+		_dust_material.vertex_color_use_as_albedo = true
+		_dust_material.albedo_color = Color(0.42, 0.38, 0.34, 1.0)
+		_dust_material.roughness = 1.0
+		_dust_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if _dust_ramp == null:
+		_dust_ramp = Gradient.new()
+		_dust_ramp.offsets = PackedFloat32Array([0.0, 0.6, 1.0])
+		_dust_ramp.colors = PackedColorArray(
+			[
+				Color(1.0, 1.0, 1.0, 1.0),
+				Color(0.9, 0.88, 0.85, 0.7),
+				Color(0.8, 0.78, 0.75, 0.0),
+			]
+		)
+	if _spark_mesh == null:
+		_spark_mesh = SphereMesh.new()
+		_spark_mesh.radius = 0.006
+		_spark_mesh.height = 0.012
+		_spark_mesh.radial_segments = 3
+		_spark_mesh.rings = 2
+	if _spark_material == null:
+		_spark_material = StandardMaterial3D.new()
+		_spark_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_spark_material.albedo_color = Color(1.0, 0.72, 0.32, 1.0)
+		_spark_material.emission_enabled = true
+		_spark_material.emission = Color(1.0, 0.5, 0.12)
+		_spark_material.emission_energy_multiplier = 3.0
 
 
 static func spawn(
@@ -16,6 +60,7 @@ static func spawn(
 ) -> void:
 	if parent == null or not is_instance_valid(parent):
 		return
+	_ensure_resources()
 	var node := Node3D.new()
 	node.name = "ImpactFx"
 	node.add_to_group(&"gore_impact")
@@ -44,30 +89,9 @@ static func spawn(
 	dust.scale_amount_min = 0.08
 	dust.scale_amount_max = 0.3
 	dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-	var grain := SphereMesh.new()
-	grain.radius = 0.012
-	grain.height = 0.024
-	grain.radial_segments = 4
-	grain.rings = 2
-	var dust_material := StandardMaterial3D.new()
-	dust_material.vertex_color_use_as_albedo = true
-	dust_material.albedo_color = Color(0.42, 0.38, 0.34, 1.0)
-	dust_material.roughness = 1.0
-	dust_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dust.mesh = grain
-	dust.material_override = dust_material
-
-	var dust_ramp := Gradient.new()
-	dust_ramp.offsets = PackedFloat32Array([0.0, 0.6, 1.0])
-	dust_ramp.colors = PackedColorArray(
-		[
-			Color(1.0, 1.0, 1.0, 1.0),
-			Color(0.9, 0.88, 0.85, 0.7),
-			Color(0.8, 0.78, 0.75, 0.0),
-		]
-	)
-	dust.color_ramp = dust_ramp
+	dust.mesh = _dust_mesh
+	dust.material_override = _dust_material
+	dust.color_ramp = _dust_ramp
 	node.add_child(dust)
 	dust.emitting = true
 
@@ -89,20 +113,8 @@ static func spawn(
 	sparks.scale_amount_min = 0.5
 	sparks.scale_amount_max = 1.0
 	sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-	var spark_material := StandardMaterial3D.new()
-	spark_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	spark_material.albedo_color = Color(1.0, 0.72, 0.32, 1.0)
-	spark_material.emission_enabled = true
-	spark_material.emission = Color(1.0, 0.5, 0.12)
-	spark_material.emission_energy_multiplier = 3.0
-	var spark_mesh := SphereMesh.new()
-	spark_mesh.radius = 0.006
-	spark_mesh.height = 0.012
-	spark_mesh.radial_segments = 3
-	spark_mesh.rings = 2
-	sparks.mesh = spark_mesh
-	sparks.material_override = spark_material
+	sparks.mesh = _spark_mesh
+	sparks.material_override = _spark_material
 	node.add_child(sparks)
 	sparks.emitting = true
 

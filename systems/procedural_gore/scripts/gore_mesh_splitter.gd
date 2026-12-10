@@ -161,18 +161,12 @@ class Cut:
 		distances.resize(count)
 		above.resize(count)
 		canonical.resize(count)
-		for i in count:
-			distances[i] = (world_vertices[i] - center).dot(axis)
-			above[i] = 1 if distances[i] > 0.0 else 0
-			# Skinning seams duplicate the same physical point into several
-			# vertex indices; classification edges must be canonical or a cut
-			# that falls on a seam never gets a real loop.
-			var key := GoreMath.position_key(world_vertices[i])
-			if weld_lookup.has(key):
-				canonical[i] = int(weld_lookup[key])
-			else:
-				weld_lookup[key] = i
-				canonical[i] = i
+		canonical.fill(-1)
+		if not ownership:
+			for i in count:
+				var d := (world_vertices[i] - center).dot(axis)
+				distances[i] = d
+				above[i] = 1 if d > 0.0 else 0
 		extended = arrays.duplicate(true)
 		extended_dominant = dominant.duplicate()
 		return true
@@ -191,12 +185,12 @@ class Cut:
 				continue
 			if i0 >= vertices.size() or i1 >= vertices.size() or i2 >= vertices.size():
 				continue
-			var triangle: Array[int] = [i0, i1, i2]
 			if ownership:
-				var owned := 0
-				for index in triangle:
-					if bone_set.has(dominant[index]):
-						owned += 1
+				var owned := (
+					(1 if bone_set.has(dominant[i0]) else 0)
+					+ (1 if bone_set.has(dominant[i1]) else 0)
+					+ (1 if bone_set.has(dominant[i2]) else 0)
+				)
 				# A triangle with any corner on the severed limb leaves with
 				# it. Those bridge triangles are what make the seam a closed
 				# loop the cover is fitted to; kept on the body, their
@@ -204,18 +198,18 @@ class Cut:
 				# empty sleeve, and a stricter whole-corner rule leaves gaps in
 				# the ring the bowl needs.
 				if owned > 0:
-					_emit_gib(triangle, owned < 3)
+					_emit_gib_tri(i0, i1, i2, owned < 3)
 				else:
-					_emit_body(triangle)
+					_emit_body_tri(i0, i1, i2)
 				continue
 			var above_count := above[i0] + above[i1] + above[i2]
 			if above_count == 0:
-				_emit_body(triangle)
+				_emit_body_tri(i0, i1, i2)
 				continue
 			if above_count == 3:
-				_emit_gib(triangle)
+				_emit_gib_tri(i0, i1, i2, false)
 				continue
-			_split_triangle(triangle)
+			_split_triangle([i0, i1, i2])
 		if ownership:
 			# The seam is the boundary of the whole-triangle limb: an edge
 			# only one gib triangle owns is where the limb tore off, and it is
@@ -270,9 +264,42 @@ class Cut:
 			cleaned.remove_at(cleaned.size() - 1)
 		return cleaned
 
+	func _emit_gib_tri(i0: int, i1: int, i2: int, bridge: bool = false) -> void:
+		if ownership:
+			var c0 := _canonical_of(i0)
+			var c1 := _canonical_of(i1)
+			var c2 := _canonical_of(i2)
+			if c0 != c1:
+				var k0 := GoreMath.edge_key(c0, c1)
+				gib_edges[k0] = int(gib_edges.get(k0, 0)) + 1
+			if c1 != c2:
+				var k1 := GoreMath.edge_key(c1, c2)
+				gib_edges[k1] = int(gib_edges.get(k1, 0)) + 1
+			if c2 != c0:
+				var k2 := GoreMath.edge_key(c2, c0)
+				gib_edges[k2] = int(gib_edges.get(k2, 0)) + 1
+		var m0 := _gib_vertex(i0)
+		var m1 := _gib_vertex(i1)
+		var m2 := _gib_vertex(i2)
+		var first := gib_indices.size()
+		gib_indices.append(m0)
+		gib_indices.append(m1)
+		gib_indices.append(m2)
+		if bridge:
+			gib_bridge_indices.append(m0)
+			gib_bridge_indices.append(m1)
+			gib_bridge_indices.append(m2)
+
+	func _emit_body_tri(i0: int, i1: int, i2: int) -> void:
+		body_kept.append(i0)
+		body_kept.append(i1)
+		body_kept.append(i2)
+		body_indices.append(i0)
+		body_indices.append(i1)
+		body_indices.append(i2)
+
 	func _emit_gib(polygon: Array[int], bridge: bool = false) -> void:
-		# Record before mapping: gib-local indices share a space with body
-		# canonical indices, so recording them would fake boundary edges.
+		# Split crossing polygons record edges as fallback if plane_edges is empty.
 		_record_edges(polygon, true)
 		if ownership:
 			for k in polygon.size():
@@ -323,9 +350,21 @@ class Cut:
 			record[0 if gib_side else 1] += 1
 			edge_counts[key] = record
 
+	## Lazy canonical vertex weld: only hashes vertices actually queried by
+	## boundary/seam edges, skipping all untouched interior body vertices.
 	func _canonical_of(index: int) -> int:
 		if index >= 0 and index < canonical.size():
-			return canonical[index]
+			var cached := canonical[index]
+			if cached >= 0:
+				return cached
+			var key := GoreMath.position_key(world_vertices[index])
+			if weld_lookup.has(key):
+				cached = int(weld_lookup[key])
+			else:
+				weld_lookup[key] = index
+				cached = index
+			canonical[index] = cached
+			return cached
 		return index
 
 	func _on_plane(index: int) -> bool:
@@ -657,15 +696,33 @@ class Cut:
 		)
 		if body_arrays == null:
 			return {}
+		# Only boundary vertices are queried by GoreCutCapBuilder, so restrict
+		# source maps to endpoints referenced by plane_edges / edge_counts.
 		var all_sources := {}
-		var extended_count := (extended[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
-		for index in range(0, extended_count):
-			all_sources[GoreMath.position_key(_world_of(index))] = index
-		# The body mesh keeps `body_kept`, so these positions have a retained
-		# copy the cap builder can prefer over a gib-side skin.
 		var kept_sources := {}
-		for index in body_kept:
-			kept_sources[GoreMath.position_key(_world_of(index))] = index
+		var boundary_verts := {}
+		if not plane_edges.is_empty():
+			for edge_key in plane_edges:
+				var e := edge_key as Vector2i
+				boundary_verts[e.x] = true
+				boundary_verts[e.y] = true
+		else:
+			for edge_key in edge_counts:
+				var e := edge_key as Vector2i
+				boundary_verts[e.x] = true
+				boundary_verts[e.y] = true
+		var kept_flag := PackedByteArray()
+		var extended_count := (extended[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		kept_flag.resize(extended_count)
+		for idx in body_kept:
+			if idx >= 0 and idx < extended_count:
+				kept_flag[idx] = 1
+		for idx_key in boundary_verts:
+			var idx := int(idx_key)
+			var pkey := GoreMath.position_key(_world_of(idx))
+			all_sources[pkey] = idx
+			if idx >= 0 and idx < extended_count and kept_flag[idx] == 1:
+				kept_sources[pkey] = idx
 		return {
 			"gib": {
 				"vertices": gib_vertices,
@@ -751,7 +808,9 @@ static func subset_surface_arrays(
 		arrays[Mesh.ARRAY_TEX_UV2] if arrays[Mesh.ARRAY_TEX_UV2] != null else PackedVector2Array()
 	)
 
-	var remap := {}
+	var remap := PackedInt32Array()
+	remap.resize(vertices.size())
+	remap.fill(-1)
 	var new_vertices := PackedVector3Array()
 	var new_normals := PackedVector3Array()
 	var new_uvs := PackedVector2Array()
@@ -763,7 +822,7 @@ static func subset_surface_arrays(
 	var new_custom0 := PackedFloat32Array()
 
 	for old_index in kept_vertex_indices:
-		if remap.has(old_index):
+		if old_index < 0 or old_index >= vertices.size() or remap[old_index] >= 0:
 			continue
 		remap[old_index] = new_vertices.size()
 		new_vertices.append(vertices[old_index])
@@ -820,9 +879,9 @@ static func subset_surface_arrays(
 	new_indices.resize(kept_indices.size())
 	for i in kept_indices.size():
 		var old_index := kept_indices[i]
-		if not remap.has(old_index):
+		if old_index < 0 or old_index >= remap.size() or remap[old_index] < 0:
 			return null
-		new_indices[i] = int(remap[old_index])
+		new_indices[i] = remap[old_index]
 
 	var out: Array = []
 	out.resize(Mesh.ARRAY_MAX)
@@ -844,6 +903,59 @@ static func subset_surface_arrays(
 	if not new_custom0.is_empty():
 		out[Mesh.ARRAY_CUSTOM0] = new_custom0
 	return out
+
+
+## Fast body-only filter for the pre-built subcutaneous lining surface.
+## Drops triangles owned by the severed bone subtree (or above the cut plane)
+## without welding, cap generation, or rebuilding the lining from scratch.
+static func filter_lining_surface(
+	arrays: Array,
+	world_vertices: PackedVector3Array,
+	dominant: PackedInt32Array,
+	stride: int,
+	bind_to_bone: Array,
+	bone_set: Dictionary,
+	fallback_bind: int,
+	cut_center: Vector3,
+	cut_axis: Vector3,
+	ownership: bool
+) -> Variant:
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = (
+		arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+	)
+	if vertices.is_empty() or indices.size() < 3:
+		return null
+	var axis := cut_axis.normalized() if cut_axis.length_squared() > 0.000001 else Vector3.UP
+	var kept_verts: Array[int] = []
+	var kept_indices := PackedInt32Array()
+	for tri in range(0, indices.size() - 2, 3):
+		var i0 := indices[tri]
+		var i1 := indices[tri + 1]
+		var i2 := indices[tri + 2]
+		if i0 < 0 or i1 < 0 or i2 < 0 or i0 >= vertices.size() or i1 >= vertices.size() or i2 >= vertices.size():
+			continue
+		if ownership:
+			if bone_set.has(dominant[i0]) or bone_set.has(dominant[i1]) or bone_set.has(dominant[i2]):
+				continue
+		else:
+			if (
+				(world_vertices[i0] - cut_center).dot(axis) > 0.0
+				or (world_vertices[i1] - cut_center).dot(axis) > 0.0
+				or (world_vertices[i2] - cut_center).dot(axis) > 0.0
+			):
+				continue
+		kept_verts.append(i0)
+		kept_verts.append(i1)
+		kept_verts.append(i2)
+		kept_indices.append(i0)
+		kept_indices.append(i1)
+		kept_indices.append(i2)
+	if kept_indices.is_empty():
+		return null
+	return subset_surface_arrays(
+		arrays, kept_verts, kept_indices, stride, bone_set, bind_to_bone, fallback_bind
+	)
 
 
 ## Plane cut of an extracted gib. That mesh is already in world metres and has

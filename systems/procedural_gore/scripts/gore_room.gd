@@ -91,6 +91,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_cycle_gore_style()
 		elif key_event.keycode >= KEY_5 and key_event.keycode <= KEY_8:
 			_pick_gore_style(GORE_KEY_STYLES[key_event.keycode - KEY_5])
+		elif key_event.keycode == KEY_L:
+			_toggle_gore_logging()
 
 
 ## Lab keys only. The gore runtime does not read the keyboard. The harness
@@ -112,6 +114,18 @@ func _show_gore_style(label: String) -> void:
 	_refresh_weapon_label()
 	if status_label:
 		status_label.text = "STYLE %s\nLMB fire  ·  5-8 or V style  ·  R reset" % label
+
+
+func _toggle_gore_logging() -> void:
+	if dummy == null:
+		return
+	dummy.debug_gore_log = not dummy.debug_gore_log
+	if dummy.blood != null:
+		dummy.blood.debug_log = dummy.debug_gore_log
+	var state := "ON" if dummy.debug_gore_log else "OFF"
+	print("[GORE ROOM] diagnostic logging -> %s" % state)
+	if status_label:
+		status_label.text = "GORE LOGS %s\nLMB fire  ·  L toggle logs  ·  R reset" % state
 
 
 ## The room-level G action. The keyboard handler and the `gburst` harness both

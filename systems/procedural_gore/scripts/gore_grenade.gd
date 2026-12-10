@@ -149,6 +149,9 @@ func _damage_dummies(centre: Vector3) -> void:
 		if centre.distance_to(dummy.global_position) > blast_radius + 2.0:
 			continue
 		dummy.apply_blast(centre, blast_damage, blast_radius)
+	for node in get_tree().get_nodes_in_group(&"visceral_target"):
+		if node != null and is_instance_valid(node) and node.has_method("apply_blast"):
+			node.call("apply_blast", centre, blast_damage, blast_radius)
 
 
 func _spawn_blast_visuals(parent: Node3D, centre: Vector3) -> void:

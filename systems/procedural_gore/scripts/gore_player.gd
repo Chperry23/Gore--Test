@@ -57,6 +57,11 @@ var _body_clip: StringName = &""
 var _body_held := false
 var _body_sway_seconds := 0.0
 var _body_sway_base: Dictionary = {}
+## Camera eye point in player-local space. With physics interpolation the camera
+## is top-level: its position follows the interpolated body, its rotation reads
+## the live yaw/pitch so mouse-look never trails a physics tick behind.
+var _eye_local := Vector3(0.0, 0.64, 0.0)
+var _detached_camera := false
 
 
 func _ready() -> void:
@@ -69,6 +74,31 @@ func _ready() -> void:
 		# weapon; the player only supplies both to it.
 		gun.setup(camera, world_effects_parent)
 	_attach_body()
+	if camera != null and get_tree().physics_interpolation:
+		_eye_local = camera.position
+		camera.top_level = true
+		camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		_detached_camera = true
+		_update_detached_camera()
+
+
+func _process(_delta: float) -> void:
+	if _detached_camera:
+		_update_detached_camera()
+
+
+func _update_detached_camera() -> void:
+	var body_xf := get_global_transform_interpolated()
+	var look := Basis(Vector3.UP, rotation.y) * Basis(Vector3.RIGHT, _pitch)
+	camera.global_transform = Transform3D(look, body_xf * _eye_local)
+
+
+func _sync_aim() -> void:
+	if _detached_camera and camera != null:
+		_update_detached_camera()
+	elif camera != null:
+		camera.rotation.x = _pitch
+		camera.rotation.z = 0.0
 
 
 ## The body plays the same merged clip library as the targets. Its head is its
@@ -103,9 +133,113 @@ func _attach_body() -> void:
 				# Freed now, not at the end of the frame: renaming the skeleton
 				# later this frame must not see the merged piece's stale bind.
 				piece.free()
-	GorePoseSync.normalize_skeleton_bones(body_skeleton)
+		GorePoseSync.normalize_skeleton_bones(body_skeleton)
+		if target != null:
+			_trim_upper_body_for_first_person(target)
+	else:
+		GorePoseSync.normalize_skeleton_bones(body_skeleton)
 	GoreAnimationSet.attach(body_skeleton, body_animation)
 	_play_body(CLIP_IDLE, true)
+
+
+## Removes upper-torso/collar/shoulder/arm triangles from the first-person
+## visual body mesh so vest collars and shoulders never clip into the camera
+## corners when looking down, while keeping waist, trousers, and boots visible.
+func _trim_upper_body_for_first_person(target: MeshInstance3D) -> void:
+	if target == null or target.mesh == null or target.skin == null or body_skeleton == null:
+		return
+	var cull_bones := {
+		"Hips": true,
+		"Spine": true,
+		"Spine1": true,
+		"Spine2": true,
+		"Neck": true,
+		"Head": true,
+		"LeftShoulder": true,
+		"RightShoulder": true,
+		"LeftArm": true,
+		"RightArm": true,
+		"LeftForeArm": true,
+		"RightForeArm": true,
+		"LeftHand": true,
+		"RightHand": true,
+	}
+	var culled_binds := {}
+	var skin := target.skin
+	for bind_idx in skin.get_bind_count():
+		var bone_idx := skin.get_bind_bone(bind_idx)
+		var bname := ""
+		if bone_idx >= 0 and bone_idx < body_skeleton.get_bone_count():
+			bname = String(body_skeleton.get_bone_name(bone_idx))
+		else:
+			bname = GorePoseSync.normalize_bone_name(String(skin.get_bind_name(bind_idx)))
+		if cull_bones.has(bname):
+			culled_binds[bind_idx] = true
+	if culled_binds.is_empty():
+		return
+	var src := target.mesh as ArrayMesh
+	if src == null:
+		return
+	var dst := ArrayMesh.new()
+	for surface_idx in src.get_surface_count():
+		var arrays := src.surface_get_arrays(surface_idx)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = (
+			arrays[Mesh.ARRAY_INDEX]
+			if arrays[Mesh.ARRAY_INDEX] is PackedInt32Array
+			else PackedInt32Array()
+		)
+		var bones: PackedInt32Array = (
+			arrays[Mesh.ARRAY_BONES]
+			if arrays[Mesh.ARRAY_BONES] is PackedInt32Array
+			else PackedInt32Array()
+		)
+		var weights: PackedFloat32Array = (
+			arrays[Mesh.ARRAY_WEIGHTS]
+			if arrays[Mesh.ARRAY_WEIGHTS] is PackedFloat32Array
+			else PackedFloat32Array()
+		)
+		if verts.is_empty() or indices.size() < 3:
+			continue
+		var vcount := verts.size()
+		var stride := maxi(1, bones.size() / vcount) if not bones.is_empty() else 4
+		if not weights.is_empty():
+			stride = mini(stride, maxi(1, weights.size() / vcount))
+		var drop_vert := PackedByteArray()
+		drop_vert.resize(vcount)
+		for vi in vcount:
+			if verts[vi].y > 0.56:
+				drop_vert[vi] = 1
+				continue
+			var upper_w := 0.0
+			for s in stride:
+				var slot := vi * stride + s
+				if slot >= weights.size() or slot >= bones.size():
+					break
+				if culled_binds.has(bones[slot]):
+					upper_w += weights[slot]
+			if upper_w >= 0.25:
+				drop_vert[vi] = 1
+		var kept := PackedInt32Array()
+		var cursor := 0
+		while cursor + 2 < indices.size():
+			var a := indices[cursor]
+			var b := indices[cursor + 1]
+			var c := indices[cursor + 2]
+			cursor += 3
+			if drop_vert[a] != 0 or drop_vert[b] != 0 or drop_vert[c] != 0:
+				continue
+			kept.append(a)
+			kept.append(b)
+			kept.append(c)
+		if kept.size() < 3:
+			continue
+		arrays[Mesh.ARRAY_INDEX] = kept
+		var flags: int = src.surface_get_format(surface_idx)
+		dst.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
+		dst.surface_set_material(dst.get_surface_count() - 1, src.surface_get_material(surface_idx))
+	if dst.get_surface_count() > 0:
+		target.mesh = dst
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -113,13 +247,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		var motion := (event as InputEventMouseMotion)
 		rotate_y(-motion.relative.x * mouse_sensitivity)
 		_pitch = clampf(_pitch - motion.relative.y * mouse_sensitivity, -1.45, 1.45)
-		if camera:
-			camera.rotation.x = _pitch
-			camera.rotation.z = 0.0
+		# The viewmodel lives on the camera. Update it in the same event as the
+		# look so a shot leaves the barrel you're aiming, not last frame's pose.
+		_sync_aim()
 	elif event is InputEventMouseButton and event.pressed:
 		var mouse_button := event as InputEventMouseButton
 		if mouse_button.button_index == MOUSE_BUTTON_LEFT:
 			if _mouse_captured:
+				_sync_aim()
 				if gun:
 					gun.try_fire()
 			else:
@@ -180,6 +315,7 @@ func _physics_process(delta: float) -> void:
 		and gun.is_automatic()
 		and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	):
+		_sync_aim()
 		gun.try_fire()
 
 
@@ -194,7 +330,10 @@ func _set_crouching(crouching: bool) -> void:
 			capsule.height = stand_height - drop * 2.0
 		collision_shape.position.y = -drop
 	if camera != null:
-		camera.position.y = 0.64 - drop
+		if _detached_camera:
+			_eye_local.y = 0.64 - drop
+		else:
+			camera.position.y = 0.64 - drop
 
 
 ## The body's state machine. A drawn rifle has no walk loop in the download, so

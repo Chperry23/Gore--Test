@@ -4,9 +4,9 @@ config_version=5
 
 [application]
 
-config/name="Procedural Gore Lab"
-config/description="Standalone sandbox for testing procedural dismemberment and ragdolls."
-run/main_scene="res://systems/procedural_gore/scenes/gore_test_room.tscn"
+config/name="Visceral Gore Lab v2"
+config/description="Clean-sheet layered anatomical dismemberment, evisceration, waist bisection, and ragdoll gore system."
+run/main_scene="res://systems/visceral_gore/scenes/visceral_lab.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [display]
@@ -64,6 +64,13 @@ ui_cancel={
 3d_physics/layer_2="Ragdoll"
 3d_physics/layer_3="Gibs"
 3d_physics/layer_4="Player"
+
+[physics]
+
+common/physics_interpolation=true
+3d/physics_engine="Jolt Physics"
+jolt_physics_3d/simulation/velocity_steps=12
+jolt_physics_3d/simulation/position_steps=4
 
 [rendering]
 

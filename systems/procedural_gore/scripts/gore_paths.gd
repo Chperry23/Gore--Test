@@ -19,4 +19,7 @@ const SHADER_GIB_BLOOD_GRIME := preload(
 const SHADER_BLOOD_SPLATTER := preload(
 	"res://systems/procedural_gore/shaders/blood_splatter.gdshader"
 )
+const SHADER_GARMENT_INSIDE := preload(
+	"res://systems/procedural_gore/shaders/garment_inside.gdshader"
+)
 
