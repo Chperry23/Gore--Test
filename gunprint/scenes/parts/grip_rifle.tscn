@@ -1,0 +1,27 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/guns/modular/Grip_AR_1.glb" id="1_model"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="2_dark"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="3_body"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_accent.tres" id="4_accent"]
+
+[sub_resource type="BoxMesh" id="RailBlock"]
+material = ExtResource("2_dark")
+size = Vector3(0.0300, 0.0090, 0.0240)
+
+[sub_resource type="BoxMesh" id="Panel"]
+material = ExtResource("4_accent")
+size = Vector3(0.0100, 0.0180, 0.0030)
+
+[node name="grip_rifle" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+position = Vector3(-0.0175, -0.0012, 0.0)
+scale = Vector3(0.0560, 0.1550, 0.3000)
+
+[node name="RailBlock" type="MeshInstance3D" parent="."]
+position = Vector3(-0.0090, 0.0205, 0.0)
+
+[node name="Panel" type="MeshInstance3D" parent="."]
+position = Vector3(-0.0120, -0.0040, 0.0130)
+rotation_degrees = Vector3(0, 0, -12)

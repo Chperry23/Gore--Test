@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://levels/floorplan/floorplan_generator.gd" id="1_1fd8b"]
+
+[node name="FloorplanGenerator" type="Node3D" unique_id=800676636]
+script = ExtResource("1_1fd8b")
+depth = 3

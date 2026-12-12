@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_y76tp"]
+[ext_resource type="PackedScene" path="res://scenes/parts/grip_angled.tscn" id="2_visual"]
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+
+[sub_resource type="Resource" id="Mount_top_0"]
+script = ExtResource("9_mount")
+id = &"top"
+kind = 5
+position = Vector3(-0.000937, 0.025153, 0)
+normal = Vector3(0, 1, 0)
+
+[resource]
+script = ExtResource("1_y76tp")
+id = &"grip_angled"
+display_name = "Angled Grip"
+cell_label = "Grip"
+part_class = 8
+description = "Prints in two minutes. Changes the whole gun."
+connect_faces = 1
+stat_mods = {
+"handling": 0.14,
+"recoil": -0.004
+}
+mirrorable = false
+mounts = Array[ExtResource("9_mount")]([SubResource("Mount_top_0")])
+mass_kg = 0.07
+poly_budget = 240
+visual_scene = ExtResource("2_visual")
+uniform_fit = true
+authored_fit = true
+overhang_down_m = 0.08
+overhang_up_m = 0.014
+visual_offset = Vector3(0.003, 0.013000001, 0)

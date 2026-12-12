@@ -1,0 +1,30 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://workbench/part_calibration.gd" id="1_calibration"]
+[ext_resource type="Resource" path="res://data/parts/receiver_basic.tres" id="2_part"]
+
+[sub_resource type="Environment" id="Env_calibration"]
+background_mode = 1
+background_color = Color(0.035, 0.04, 0.052, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.62, 0.68, 0.78, 1)
+ambient_light_energy = 0.55
+tonemap_mode = 2
+tonemap_exposure = 0.82
+
+[node name="PartCalibration" type="Node3D"]
+script = ExtResource("1_calibration")
+part = ExtResource("2_part")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_calibration")
+
+[node name="Camera" type="Camera3D" parent="."]
+position = Vector3(0, 0, 0.5)
+projection = 1
+current = true
+size = 0.26
+
+[node name="Key" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-35, -25, 0)
+light_energy = 0.9

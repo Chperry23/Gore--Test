@@ -1,0 +1,44 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="Mat_body"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="Mat_dark"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_accent.tres" id="Mat_accent"]
+
+[sub_resource type="BoxMesh" id="Core"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.022, 0.04, 0.029)
+
+[sub_resource type="BoxMesh" id="Swell"]
+material = ExtResource("Mat_body")
+size = Vector3(0.016, 0.02, 0.03)
+
+[sub_resource type="BoxMesh" id="Beavertail"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.014, 0.008, 0.026)
+
+[sub_resource type="BoxMesh" id="BaseCap"]
+material = ExtResource("Mat_accent")
+size = Vector3(0.024, 0.006, 0.029)
+
+[node name="grip_angled" type="Node3D"]
+metadata/grip_angle_deg = 20.0
+
+[node name="Core" type="MeshInstance3D" parent="."]
+position = Vector3(-0.001, -0.001, 0)
+rotation_degrees = Vector3(0, 0, -20)
+mesh = SubResource("Core")
+
+[node name="Swell" type="MeshInstance3D" parent="."]
+position = Vector3(0.002, -0.004, 0)
+rotation_degrees = Vector3(0, 0, -20)
+mesh = SubResource("Swell")
+
+[node name="Beavertail" type="MeshInstance3D" parent="."]
+position = Vector3(-0.009, 0.019, 0)
+rotation_degrees = Vector3(0, 0, -20)
+mesh = SubResource("Beavertail")
+
+[node name="BaseCap" type="MeshInstance3D" parent="."]
+position = Vector3(0.004, -0.018, 0)
+rotation_degrees = Vector3(0, 0, -20)
+mesh = SubResource("BaseCap")

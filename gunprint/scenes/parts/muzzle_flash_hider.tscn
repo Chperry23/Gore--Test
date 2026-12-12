@@ -1,0 +1,62 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="Mat_dark"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="Mat_body"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_accent.tres" id="Mat_accent"]
+
+[sub_resource type="CylinderMesh" id="ThreadCollar"]
+material = ExtResource("Mat_accent")
+top_radius = 0.013
+bottom_radius = 0.013
+height = 0.008
+radial_segments = 16
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Body"]
+material = ExtResource("Mat_body")
+top_radius = 0.0115
+bottom_radius = 0.0115
+height = 0.046
+radial_segments = 16
+rings = 1
+
+[sub_resource type="BoxMesh" id="Slot"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.007, 0.02, 0.014)
+
+[sub_resource type="CylinderMesh" id="Crown"]
+material = ExtResource("Mat_dark")
+top_radius = 0.0125
+bottom_radius = 0.0125
+height = 0.006
+radial_segments = 16
+rings = 1
+
+[node name="muzzle_flash_hider" type="Node3D"]
+
+[node name="ThreadCollar" type="MeshInstance3D" parent="."]
+position = Vector3(-0.021, 0, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("ThreadCollar")
+
+[node name="Body" type="MeshInstance3D" parent="."]
+position = Vector3(0.002, 0, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("Body")
+
+[node name="SlotA" type="MeshInstance3D" parent="."]
+position = Vector3(-0.008, 0.009, 0)
+mesh = SubResource("Slot")
+
+[node name="SlotB" type="MeshInstance3D" parent="."]
+position = Vector3(0.002, 0.009, 0)
+mesh = SubResource("Slot")
+
+[node name="SlotC" type="MeshInstance3D" parent="."]
+position = Vector3(0.012, 0.009, 0)
+mesh = SubResource("Slot")
+
+[node name="Crown" type="MeshInstance3D" parent="."]
+position = Vector3(0.022, 0, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("Crown")

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="RoomTemplate" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resource_defs/room_template.gd" id="1_room_template"]
+
+[resource]
+script = ExtResource("1_room_template")
+id = &"stone_vault"
+display_name = "Stone Vault"
+zone = 0
+size_cells = Vector2i(11, 9)
+prop_models = Array[String](["Barrel", "Vase", "Table_Small", "Skull"])
+prop_count_base = 4
+prop_count_step = 1
+torch_energy = 1.9
+torch_range = 10.0
+center_fill_energy = 1.3

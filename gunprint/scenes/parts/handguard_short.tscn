@@ -1,0 +1,26 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/guns/modular/Handguard_Pistol_3.glb" id="1_model"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="2_dark"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="3_body"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_accent.tres" id="4_accent"]
+
+[sub_resource type="BoxMesh" id="TopRail"]
+material = ExtResource("2_dark")
+size = Vector3(0.1000, 0.0060, 0.0240)
+
+[sub_resource type="BoxMesh" id="BottomRail"]
+material = ExtResource("2_dark")
+size = Vector3(0.1000, 0.0060, 0.0220)
+
+[node name="handguard_short" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+position = Vector3(-0.0028, -0.0063, 0)
+scale = Vector3(0.36, 0.36, 0.5)
+
+[node name="TopRail" type="MeshInstance3D" parent="."]
+position = Vector3(-0.025, 0.025, 0)
+
+[node name="BottomRail" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.025, 0)

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="AmmoDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/ammo_def.gd" id="1_ammo"]
+
+[resource]
+script = ExtResource("1_ammo")
+id = &"9mm"
+display_name = "9mm"
+family = 0
+description = "Standard pressure. The reference round every other pistol load is judged against."
+starting_units = 90
+damage_mult = 1.0
+velocity_mult = 1.0
+recoil_mult = 1.0
+spread_add = 0.0
+penetration_add = 0.0
+pellets_add = 0

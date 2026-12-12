@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_act"]
+[ext_resource type="PackedScene" path="res://scenes/parts/action_bolt.tscn" id="2_act"]
+
+[resource]
+script = ExtResource("1_act")
+visual_scene = ExtResource("2_act")
+authored_fit = true
+id = &"action_bolt"
+display_name = "Bolt Carrier"
+part_class = 4
+description = "The cycling heart of a gas gun. Heavier carrier, steadier cadence. Drops into the upper receiver."
+footprint = Vector2i(2, 1)
+connect_faces = 0
+internal = true
+stat_mods = {
+"fire_rate": 0.12,
+"heat": 0.15,
+"handling": -0.02
+}
+mirrorable = false
+mass_kg = 0.22
+poly_budget = 300

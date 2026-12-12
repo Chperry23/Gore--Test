@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="RoomTemplate" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resource_defs/room_template.gd" id="1_room_template"]
+
+[resource]
+script = ExtResource("1_room_template")
+id = &"crypt_gallery"
+display_name = "Crypt Gallery"
+zone = 1
+size_cells = Vector2i(12, 9)
+prop_models = Array[String](["Column2", "Vase", "Skull", "Table_Small"])
+prop_count_base = 5
+prop_count_step = 1
+torch_energy = 2.0
+torch_range = 11.0
+center_fill_energy = 1.1

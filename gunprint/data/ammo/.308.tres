@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="AmmoDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/ammo_def.gd" id="1_ammo"]
+
+[resource]
+script = ExtResource("1_ammo")
+id = &".308"
+display_name = ".308"
+family = 2
+description = "Battle-rifle load. Slower follow-up, much harder hit."
+starting_units = 40
+damage_mult = 1.35
+velocity_mult = 1.3
+recoil_mult = 1.4
+spread_add = 0.0
+penetration_add = 2.0
+pellets_add = 0

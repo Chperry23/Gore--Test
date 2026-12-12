@@ -1,0 +1,50 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="Mat_body"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="Mat_dark"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_accent.tres" id="Mat_accent"]
+
+[sub_resource type="BoxMesh" id="RailClamp"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.030, 0.010, 0.030)
+
+[sub_resource type="BoxMesh" id="Wing"]
+material = ExtResource("Mat_body")
+size = Vector3(0.012, 0.031, 0.004)
+
+[sub_resource type="BoxMesh" id="Bridge"]
+material = ExtResource("Mat_body")
+size = Vector3(0.018, 0.005, 0.033)
+
+[sub_resource type="TorusMesh" id="Aperture"]
+material = ExtResource("Mat_accent")
+inner_radius = 0.006
+outer_radius = 0.011
+rings = 16
+ring_segments = 8
+
+[node name="sight_rear" type="Node3D"]
+
+[node name="RailClamp" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.050, 0)
+mesh = SubResource("RailClamp")
+
+[node name="WingLeft" type="MeshInstance3D" parent="."]
+position = Vector3(-0.004, -0.0345, -0.014)
+mesh = SubResource("Wing")
+
+[node name="WingRight" type="MeshInstance3D" parent="."]
+position = Vector3(-0.004, -0.0345, 0.014)
+mesh = SubResource("Wing")
+
+[node name="Bridge" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.019, 0)
+mesh = SubResource("Bridge")
+
+[node name="Aperture" type="MeshInstance3D" parent="."]
+position = Vector3(-0.002, -0.034, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("Aperture")
+
+[node name="AimPoint" type="Marker3D" parent="."]
+position = Vector3(0, -0.034, 0)

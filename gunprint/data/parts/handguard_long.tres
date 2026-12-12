@@ -1,0 +1,47 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_r8ond"]
+[ext_resource type="PackedScene" path="res://scenes/parts/handguard_long.tscn" id="2_visual"]
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+
+[sub_resource type="Resource" id="Mount_rear_0"]
+script = ExtResource("9_mount")
+id = &"rear"
+position = Vector3(-0.075, -0.03875, 0.00065)
+normal = Vector3(-1, 0, 0)
+accepts = Array[StringName]([&"rail", &"barrel"])
+
+[sub_resource type="Resource" id="Mount_top_1"]
+script = ExtResource("9_mount")
+id = &"top"
+position = Vector3(0, -0.002, 0.00065)
+normal = Vector3(0, 1, 0)
+
+[sub_resource type="Resource" id="Mount_bottom_2"]
+script = ExtResource("9_mount")
+id = &"bottom"
+kind = 5
+position = Vector3(0, -0.0755, 0.00065)
+normal = Vector3(0, -1, 0)
+accepts = Array[StringName]([&"grip", &"underbarrel"])
+
+[resource]
+script = ExtResource("1_r8ond")
+id = &"handguard_long"
+display_name = "Long Handguard"
+cell_label = "Handguard"
+part_class = 1
+description = "Extends the frame and steadies the barrel. The answer to 'can I build bigger'."
+footprint = Vector2i(3, 1)
+stat_mods = {
+"handling": -0.06,
+"spread": -0.3
+}
+grid_extension = Vector2i(20, 8)
+mounts = Array[ExtResource("9_mount")]([SubResource("Mount_rear_0"), SubResource("Mount_top_1"), SubResource("Mount_bottom_2")])
+mass_kg = 0.26
+poly_budget = 240
+visual_scene = ExtResource("2_visual")
+authored_fit = true
+overhang_down_m = 0.05
+visual_offset = Vector3(0, -0.003, 0)

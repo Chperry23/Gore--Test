@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_a0ho6"]
+[ext_resource type="PackedScene" path="res://scenes/parts/feed_9mm_drum.tscn" id="2_visual"]
+
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+[sub_resource type="Resource" id="Mount_top_0"]
+script = ExtResource("9_mount")
+id = &"top"
+kind = 3
+position = Vector3(0.000000, 0.050000, 0.000000)
+normal = Vector3(0.000000, 1.000000, 0.000000)
+
+[resource]
+script = ExtResource("1_a0ho6")
+visual_scene = ExtResource("2_visual")
+uniform_fit = true
+authored_fit = true
+visual_depth_m = 0.084
+id = &"feed_9mm_drum"
+cell_label = "9mm Drum"
+display_name = "9mm Drum Magazine"
+part_class = 5
+description = "Twenty-four rounds and the balance of a bag of hammers."
+overhang_up_m = 0.010
+footprint = Vector2i(2, 2)
+connect_faces = 1
+caliber = &"9mm"
+ammo_family = &"pistol"
+stat_mods = {
+"capacity": 24.0,
+"handling": -0.15,
+"reload": 0.3
+}
+mirrorable = true
+mass_kg = 0.34
+poly_budget = 520
+mounts = [SubResource("Mount_top_0")]

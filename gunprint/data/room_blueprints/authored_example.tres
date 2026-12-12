@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="RoomBlueprint" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resource_defs/room_blueprint.gd" id="1_bp"]
+
+[resource]
+script = ExtResource("1_bp")
+id = "authored_example"
+platforms = Array[Dictionary]([{
+"kind": "slab",
+"position": Vector3(5, 0, 13),
+"size": Vector2(4, 3),
+"height": 0.45
+}, {
+"kind": "slab",
+"position": Vector3(9, 0, 13),
+"size": Vector2(4, 3),
+"height": 0.9
+}, {
+"kind": "slab",
+"position": Vector3(13, 0, 13),
+"size": Vector2(4, 3),
+"height": 1.35
+}, {
+"kind": "ramp",
+"position": Vector3(20, 0, 12.5),
+"direction": Vector3(0, 0, -1),
+"size": Vector2(2.6, 2.6),
+"run": 5.0,
+"height": 2.4
+}, {
+"kind": "deck",
+"position": Vector3(17, 0, 6),
+"size": Vector2(10, 3),
+"height": 2.4
+}])
+placements = Array[Dictionary]([{
+"mesh": "Column",
+"position": Vector3(3, 0, 3),
+"yaw": 0.0
+}, {
+"mesh": "Crate",
+"position": Vector3(3, 0, 8),
+"yaw": 25.0
+}, {
+"mesh": "Barrel",
+"position": Vector3(22, 0, 2),
+"yaw": 0.0
+}])
+enemy_spawns = Array[Vector3]([Vector3(5, 0.2, 9), Vector3(12, 0.2, 17), Vector3(22.5, 0.2, 10.5)])

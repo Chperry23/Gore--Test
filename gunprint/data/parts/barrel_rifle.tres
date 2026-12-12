@@ -1,0 +1,67 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_part"]
+[ext_resource type="PackedScene" path="res://scenes/parts/barrel_rifle.tscn" id="2_visual"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="3_mat"]
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+
+[sub_resource type="Resource" id="Mount_rear_0"]
+script = ExtResource("9_mount")
+id = &"rear"
+kind = 0
+position = Vector3(-0.115, 0, 0)
+normal = Vector3(-1, 0, 0)
+
+[sub_resource type="Resource" id="Mount_front_1"]
+script = ExtResource("9_mount")
+id = &"front"
+kind = 6
+position = Vector3(0.114, 0, 0)
+normal = Vector3(1, 0, 0)
+
+[sub_resource type="Resource" id="Mount_under_2"]
+script = ExtResource("9_mount")
+id = &"under"
+kind = 2
+position = Vector3(0.000588, -0.01682, 0)
+normal = Vector3(0, -1, 0)
+accepts = Array[StringName]([&"underbarrel", &"magwell", &"grip"])
+
+[sub_resource type="Resource" id="Mount_top_3"]
+script = ExtResource("9_mount")
+id = &"top"
+position = Vector3(0.000588, 0.0094, 0)
+normal = Vector3(0, 1, 0)
+
+[resource]
+script = ExtResource("1_part")
+id = &"barrel_rifle"
+display_name = "5.56 Barrel"
+cell_label = "5.56"
+part_class = 2
+description = "A stamped rifle barrel with a gas block. Two units a shot, and worth it."
+footprint = Vector2i(5, 1)
+connect_faces = 8
+caliber = &"5.56"
+ammo_family = &"rifle"
+ammo_cost = 2
+stat_mods = {
+"damage": 5.0,
+"handling": -0.15,
+"spread": -0.2,
+"velocity": 0.5
+}
+mounts = Array[ExtResource("9_mount")]([SubResource("Mount_rear_0"), SubResource("Mount_front_1"), SubResource("Mount_under_2"), SubResource("Mount_top_3")])
+falloff_start_m = 12.0
+falloff_end_m = 30.0
+falloff_min = 0.55
+penetration = 3.0
+mass_kg = 0.55
+poly_budget = 1300
+visual_scene = ExtResource("2_visual")
+authored_fit = true
+overhang_down_m = 0.06
+overhang_up_m = 0.06
+overhang_back_m = 0.015
+visual_offset = Vector3(-0.016, 0.011000001, 0)
+visual_material = ExtResource("3_mat")

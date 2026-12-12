@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="RoomTemplate" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resource_defs/room_template.gd" id="1_room_template"]
+
+[resource]
+script = ExtResource("1_room_template")
+id = &"crypt_well"
+display_name = "Crypt Well"
+zone = 1
+size_cells = Vector2i(12, 10)
+prop_models = Array[String](["Barrel", "Crate", "Column2", "Vase"])
+prop_count_base = 4
+prop_count_step = 1
+torch_energy = 2.2
+torch_range = 12.0
+center_fill_energy = 1.0

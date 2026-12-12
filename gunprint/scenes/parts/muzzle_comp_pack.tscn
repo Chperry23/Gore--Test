@@ -1,0 +1,23 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/guns/polygonal/parts/compensator_1.glb" id="1_model"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="2_dark"]
+
+[sub_resource type="CylinderMesh" id="ThreadCollar"]
+material = ExtResource("2_dark")
+top_radius = 0.0115
+bottom_radius = 0.0115
+height = 0.018
+radial_segments = 12
+rings = 1
+
+[node name="muzzle_comp_pack" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+rotation_degrees = Vector3(0, 90, 0)
+scale = Vector3(0.1179, 0.1179, 0.1179)
+
+[node name="ThreadCollar" type="MeshInstance3D" parent="."]
+position = Vector3(-0.0263, 0, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("ThreadCollar")

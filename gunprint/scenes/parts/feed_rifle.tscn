@@ -1,0 +1,26 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/guns/modular/Magazine_AR.glb" id="1_model"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="2_dark"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="3_body"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_accent.tres" id="4_accent"]
+
+[sub_resource type="BoxMesh" id="WellLip"]
+material = ExtResource("2_dark")
+size = Vector3(0.0360, 0.0080, 0.0440)
+
+[sub_resource type="BoxMesh" id="FloorPlate"]
+material = ExtResource("2_dark")
+size = Vector3(0.0460, 0.0060, 0.0300)
+
+[node name="feed_rifle" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+position = Vector3(-0.0082, 0.0500, 0.0000)
+scale = Vector3(0.2000, 0.2600, 0.4500)
+
+[node name="WellLip" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.0460, 0)
+
+[node name="FloorPlate" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.0470, 0)

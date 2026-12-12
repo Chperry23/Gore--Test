@@ -1,0 +1,37 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_part"]
+[ext_resource type="PackedScene" path="res://scenes/parts/feed_rifle.tscn" id="2_visual"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="3_mat"]
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+
+[sub_resource type="Resource" id="Mount_top_0"]
+script = ExtResource("9_mount")
+id = &"top"
+kind = 3
+position = Vector3(-0.002408, 0.05, 2.5e-05)
+normal = Vector3(0, 1, 0)
+
+[resource]
+script = ExtResource("1_part")
+id = &"feed_rifle"
+display_name = "5.56 Magazine"
+cell_label = "5.56 Mag"
+part_class = 5
+description = "Twenty rounds of rifle food."
+footprint = Vector2i(1, 2)
+connect_faces = 1
+ammo_family = &"rifle"
+stat_mods = {
+"capacity": 20.0,
+"reload": 0.2
+}
+mounts = Array[ExtResource("9_mount")]([SubResource("Mount_top_0")])
+mass_kg = 0.22
+poly_budget = 340
+visual_scene = ExtResource("2_visual")
+authored_fit = true
+overhang_down_m = 0.006
+overhang_up_m = 0.026
+visual_offset = Vector3(0, 0.026000002, 0)
+visual_material = ExtResource("3_mat")

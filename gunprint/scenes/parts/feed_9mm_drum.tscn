@@ -1,0 +1,93 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="Mat_body"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="Mat_dark"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_accent.tres" id="Mat_accent"]
+
+[sub_resource type="CylinderMesh" id="Drum"]
+material = ExtResource("Mat_dark")
+top_radius = 0.042
+bottom_radius = 0.042
+height = 0.040
+radial_segments = 24
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Face"]
+material = ExtResource("Mat_body")
+top_radius = 0.036
+bottom_radius = 0.036
+height = 0.004
+radial_segments = 24
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Hub"]
+material = ExtResource("Mat_dark")
+top_radius = 0.012
+bottom_radius = 0.012
+height = 0.003
+radial_segments = 14
+rings = 1
+
+[sub_resource type="BoxMesh" id="KeyBar"]
+material = ExtResource("Mat_accent")
+size = Vector3(0.006, 0.032, 0.003)
+
+[sub_resource type="BoxMesh" id="Tower"]
+material = ExtResource("Mat_body")
+size = Vector3(0.036, 0.05, 0.03)
+
+[sub_resource type="BoxMesh" id="WellLip"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.05, 0.008, 0.045)
+
+[sub_resource type="BoxMesh" id="Throat"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.022, 0.012, 0.026)
+
+[node name="feed_9mm_drum" type="Node3D"]
+rotation_degrees = Vector3(0, 90, 0)
+
+[node name="Drum" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.008, 0)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Drum")
+
+[node name="FaceFront" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.008, -0.021)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Face")
+
+[node name="FaceBack" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.008, 0.021)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Face")
+
+[node name="HubFront" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.008, -0.023)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Hub")
+
+[node name="HubBack" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.008, 0.023)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Hub")
+
+[node name="KeyBarFront" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.008, -0.0235)
+mesh = SubResource("KeyBar")
+
+[node name="KeyBarBack" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.008, 0.0235)
+mesh = SubResource("KeyBar")
+
+[node name="Tower" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.025, 0)
+mesh = SubResource("Tower")
+
+[node name="Throat" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.044, 0)
+mesh = SubResource("Throat")
+
+[node name="WellLip" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.046, 0)
+mesh = SubResource("WellLip")

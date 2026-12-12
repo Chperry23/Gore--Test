@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_stk"]
+[ext_resource type="PackedScene" path="res://scenes/parts/stock_buffer.tscn" id="2_stk"]
+
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+[sub_resource type="Resource" id="Mount_front_0"]
+script = ExtResource("9_mount")
+id = &"front"
+kind = 4
+position = Vector3(0.050000, 0.000000, 0.001000)
+normal = Vector3(1.000000, 0.000000, 0.000000)
+
+[resource]
+script = ExtResource("1_stk")
+visual_scene = ExtResource("2_stk")
+overhang_forward_m = 0.01
+overhang_up_m = 0.03
+overhang_down_m = 0.03
+authored_fit = true
+id = &"stock_buffer"
+cell_label = "Stock"
+display_name = "Buffer Stock"
+part_class = 7
+description = "Receiver extension, castle nut and buttpad. Real length of pull."
+footprint = Vector2i(2, 1)
+connect_faces = 2
+stat_mods = {
+"recoil": -0.05,
+"handling": 0.04
+}
+mirrorable = false
+mass_kg = 0.34
+poly_budget = 320
+mounts = [SubResource("Mount_front_0")]

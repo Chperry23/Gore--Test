@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="ElementDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://resource_defs/element_def.gd" id="1_def"]
+[ext_resource type="PackedScene" path="res://assets/keys/Vesperheart.glb" id="2_key"]
+
+[resource]
+script = ExtResource("1_def")
+id = &"fire"
+display_name = "Fire"
+tint = Color(1, 0.42, 0.16, 1)
+tint_strength = 0.4
+glow_color = Color(1, 0.42, 0.08, 1)
+rim_energy = 1.6
+skin_pattern = 1
+blood_color = Color(1, 0.38, 0.04, 1)
+blood_glow = 3.0
+particle_color = Color(1, 0.55, 0.15, 1)
+particle_gravity = 1.8
+particle_speed = 0.7
+particle_amount = 22
+light_color = Color(1, 0.48, 0.18, 1)
+light_energy = 1.6
+damage_scale = 1.2
+on_hit = "burn"
+on_hit_strength = 4.0
+on_hit_seconds = 3.0
+on_death = "explode"
+on_death_damage = 16.0
+on_death_radius = 3.0
+key_name = "Vesperheart"
+key_scene = ExtResource("2_key")

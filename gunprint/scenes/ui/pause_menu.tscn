@@ -1,0 +1,78 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/ui/pause_menu.gd" id="1_pause"]
+[ext_resource type="Theme" path="res://assets/ui/theme.tres" id="ui_theme"]
+
+[node name="PauseMenu" type="Control"]
+theme = ExtResource("ui_theme")
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+script = ExtResource("1_pause")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.02, 0.025, 0.03, 0.82)
+
+[node name="Title" type="Label" parent="."]
+theme_type_variation = &"DisplayL"
+layout_mode = 0
+offset_left = 0.0
+offset_top = 280.0
+offset_right = 1280.0
+offset_bottom = 340.0
+theme_override_colors/font_color = Color(0.9, 0.95, 1, 1)
+text = "PAUSED"
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="."]
+theme_type_variation = &"Subtitle"
+layout_mode = 0
+offset_left = 0.0
+offset_top = 354.0
+offset_right = 1280.0
+offset_bottom = 376.0
+theme_override_colors/font_color = Color(0.5, 0.6, 0.68, 1)
+text = "the dungeon is holding its breath"
+horizontal_alignment = 1
+
+[node name="ResumeButton" type="Button" parent="."]
+theme_type_variation = &"BigButton"
+layout_mode = 0
+offset_left = 510.0
+offset_top = 396.0
+offset_right = 770.0
+offset_bottom = 442.0
+focus_mode = 0
+text = "RESUME"
+
+[node name="SettingsButton" type="Button" parent="."]
+theme_type_variation = &"BigButton"
+layout_mode = 0
+offset_left = 510.0
+offset_top = 454.0
+offset_right = 770.0
+offset_bottom = 500.0
+focus_mode = 0
+text = "SETTINGS"
+
+[node name="QuitButton" type="Button" parent="."]
+theme_type_variation = &"BigButton"
+layout_mode = 0
+offset_left = 510.0
+offset_top = 512.0
+offset_right = 770.0
+offset_bottom = 558.0
+focus_mode = 0
+text = "ABANDON RUN"

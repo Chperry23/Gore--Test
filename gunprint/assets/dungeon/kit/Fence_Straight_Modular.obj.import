@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://gvvl6cmbp4g0"
+path="res://.godot/imported/Fence_Straight_Modular.obj-9bf63ea7c39259db138b699e2d799ba5.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Fence_Straight_Modular.obj-9bf63ea7c39259db138b699e2d799ba5.mesh"]
+
+source_file="res://assets/dungeon/kit/Fence_Straight_Modular.obj"
+dest_files=["res://.godot/imported/Fence_Straight_Modular.obj-9bf63ea7c39259db138b699e2d799ba5.mesh", "res://.godot/imported/Fence_Straight_Modular.obj-9bf63ea7c39259db138b699e2d799ba5.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

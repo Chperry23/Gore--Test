@@ -1,0 +1,36 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_part"]
+[ext_resource type="PackedScene" path="res://scenes/parts/sight_pack_1.tscn" id="2_visual"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="3_mat"]
+
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+[sub_resource type="Resource" id="Mount_bottom_0"]
+script = ExtResource("9_mount")
+id = &"bottom"
+kind = 1
+position = Vector3(0.000000, -0.046313, 0.000000)
+normal = Vector3(0.000000, -1.000000, 0.000000)
+
+[resource]
+script = ExtResource("1_part")
+visual_scene = ExtResource("2_visual")
+visual_scale = Vector3(1, 1, 1)
+visual_material = ExtResource("3_mat")
+uniform_fit = true
+visual_offset = Vector3(0, -0.03, 0)
+overhang_down_m = 0.06
+id = &"sight_pack_1"
+cell_label = "Reflex"
+display_name = "Mini Reflex Sight"
+part_class = 9
+description = "A wide window and a bright dot. Fast to pick up, slower to precision."
+footprint = Vector2i(1, 1)
+connect_faces = 4
+stat_mods = {
+"spread": -0.28,
+}
+mirrorable = true
+mass_kg = 0.05
+poly_budget = 526
+mounts = [SubResource("Mount_bottom_0")]

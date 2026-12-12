@@ -1,0 +1,7 @@
+Brown Leather Boot asset
+Source: https://mint.gg/free-3d-models/brown-leather-boot
+Author: mint.gg free 3D models
+License: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
+Downloaded: 2026-12-04
+File: leather_boot_cc0.glb (1.8 MB, 19,476 triangles)
+Use: first-person kick boot viewmodel in scenes/entities/kick_viewmodel.tscn.

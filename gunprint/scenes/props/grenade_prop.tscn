@@ -1,0 +1,16 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://game/combat/pack_prop.gd" id="1_prop"]
+[ext_resource type="PackedScene" path="res://assets/guns/polygonal/props/explosive_1.glb" id="2_model"]
+
+[sub_resource type="StandardMaterial3D" id="Olive"]
+albedo_color = Color(0.36, 0.4, 0.24, 1)
+metallic = 0.2
+roughness = 0.62
+
+[node name="GrenadeProp" type="Node3D"]
+script = ExtResource("1_prop")
+target_length = 0.17
+material = SubResource("Olive")
+
+[node name="Model" parent="." instance=ExtResource("2_model")]

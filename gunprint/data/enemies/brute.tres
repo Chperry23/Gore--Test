@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/enemy_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = &"brute"
+display_name = "Brute"
+role = "Challenger"
+max_health = 90.0
+speed = 2.7
+damage = 24.0
+attack_range = 2.5
+windup = 0.6
+recover = 0.9
+ranged = false
+body_color = Color(0.52, 0.36, 0.18, 1)
+eye_color = Color(1, 0.75, 0.2, 1)
+body_size = Vector3(1.35, 2, 1.35)
+model_scale = 0.4
+tier = 2
+ammo_drop = 14

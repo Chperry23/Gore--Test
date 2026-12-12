@@ -1,0 +1,101 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="Mat_body"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="Mat_dark"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_accent.tres" id="Mat_accent"]
+
+[sub_resource type="BoxMesh" id="TopWall"]
+material = ExtResource("Mat_body")
+size = Vector3(0.15, 0.006, 0.044)
+
+[sub_resource type="BoxMesh" id="BottomWall"]
+material = ExtResource("Mat_body")
+size = Vector3(0.15, 0.006, 0.044)
+
+[sub_resource type="BoxMesh" id="SideWall"]
+material = ExtResource("Mat_body")
+size = Vector3(0.15, 0.037, 0.004)
+
+[sub_resource type="BoxMesh" id="TopRail"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.15, 0.006, 0.021)
+
+[sub_resource type="BoxMesh" id="Slot"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.016, 0.012, 0.002)
+
+[sub_resource type="CylinderMesh" id="EndCap"]
+material = ExtResource("Mat_accent")
+top_radius = 0.023
+bottom_radius = 0.023
+height = 0.007
+radial_segments = 20
+rings = 1
+
+[sub_resource type="BoxMesh" id="QdSocket"]
+material = ExtResource("Mat_accent")
+size = Vector3(0.01, 0.01, 0.004)
+
+[node name="handguard_long" type="Node3D"]
+metadata/grip_angle_deg = 0.0
+
+[node name="TopWall" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.01, 0)
+mesh = SubResource("TopWall")
+
+[node name="BottomWall" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.047, 0)
+mesh = SubResource("BottomWall")
+
+[node name="SideA" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.0285, 0.02)
+mesh = SubResource("SideWall")
+
+[node name="SideB" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.0285, -0.02)
+mesh = SubResource("SideWall")
+
+[node name="TopRail" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.005, 0)
+mesh = SubResource("TopRail")
+
+[node name="SlotA" type="MeshInstance3D" parent="."]
+position = Vector3(-0.045, -0.0285, 0.0222)
+mesh = SubResource("Slot")
+
+[node name="SlotB" type="MeshInstance3D" parent="."]
+position = Vector3(-0.015, -0.0285, 0.0222)
+mesh = SubResource("Slot")
+
+[node name="SlotC" type="MeshInstance3D" parent="."]
+position = Vector3(0.015, -0.0285, 0.0222)
+mesh = SubResource("Slot")
+
+[node name="SlotD" type="MeshInstance3D" parent="."]
+position = Vector3(0.045, -0.0285, 0.0222)
+mesh = SubResource("Slot")
+
+[node name="SlotE" type="MeshInstance3D" parent="."]
+position = Vector3(-0.045, -0.0285, -0.0222)
+mesh = SubResource("Slot")
+
+[node name="SlotF" type="MeshInstance3D" parent="."]
+position = Vector3(-0.015, -0.0285, -0.0222)
+mesh = SubResource("Slot")
+
+[node name="SlotG" type="MeshInstance3D" parent="."]
+position = Vector3(0.015, -0.0285, -0.0222)
+mesh = SubResource("Slot")
+
+[node name="SlotH" type="MeshInstance3D" parent="."]
+position = Vector3(0.045, -0.0285, -0.0222)
+mesh = SubResource("Slot")
+
+[node name="EndCap" type="MeshInstance3D" parent="."]
+position = Vector3(0.0715, -0.0285, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("EndCap")
+
+[node name="QdSocket" type="MeshInstance3D" parent="."]
+position = Vector3(-0.06, -0.034, 0.0225)
+mesh = SubResource("QdSocket")

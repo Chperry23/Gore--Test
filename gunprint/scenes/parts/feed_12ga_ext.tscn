@@ -1,0 +1,45 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="Mat_body"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="Mat_dark"]
+
+[sub_resource type="CylinderMesh" id="Tube"]
+material = ExtResource("Mat_dark")
+top_radius = 0.017
+bottom_radius = 0.017
+height = 0.092
+radial_segments = 18
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Band"]
+material = ExtResource("Mat_body")
+top_radius = 0.020
+bottom_radius = 0.020
+height = 0.007
+radial_segments = 18
+rings = 1
+
+[sub_resource type="CylinderMesh" id="EndCap"]
+material = ExtResource("Mat_dark")
+top_radius = 0.020
+bottom_radius = 0.020
+height = 0.008
+radial_segments = 16
+rings = 1
+
+[node name="feed_12ga_ext" type="Node3D"]
+
+[node name="Tube" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.007, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("Tube")
+
+[node name="Band" type="MeshInstance3D" parent="."]
+position = Vector3(-0.025, 0.005, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("Band")
+
+[node name="EndCap" type="MeshInstance3D" parent="."]
+position = Vector3(0.045, 0.005, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("EndCap")

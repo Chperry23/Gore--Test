@@ -1,0 +1,67 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_part"]
+[ext_resource type="PackedScene" path="res://scenes/parts/receiver_xlarge.tscn" id="2_visual"]
+
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+[sub_resource type="Resource" id="Mount_front_0"]
+script = ExtResource("9_mount")
+id = &"front"
+kind = 0
+position = Vector3(0.158000, -0.020000, 0.000000)
+normal = Vector3(1.000000, 0.000000, 0.000000)
+accepts = Array[StringName]([&"barrel", &"rail", &"underbarrel"])
+
+[sub_resource type="Resource" id="Mount_rear_1"]
+script = ExtResource("9_mount")
+id = &"rear"
+kind = 4
+position = Vector3(-0.152000, -0.005000, 0.000000)
+normal = Vector3(-1.000000, 0.000000, 0.000000)
+
+[sub_resource type="Resource" id="Mount_top_2"]
+script = ExtResource("9_mount")
+id = &"top"
+kind = 1
+position = Vector3(0.001500, 0.073000, 0.000000)
+normal = Vector3(0.000000, 1.000000, 0.000000)
+
+[sub_resource type="Resource" id="Mount_bottom_3"]
+script = ExtResource("9_mount")
+id = &"bottom"
+kind = 3
+position = Vector3(0.060000, -0.069500, 0.000000)
+normal = Vector3(0.000000, -1.000000, 0.000000)
+accepts = Array[StringName]([&"magwell"])
+
+[sub_resource type="Resource" id="Mount_grip_4"]
+script = ExtResource("9_mount")
+id = &"grip"
+kind = 5
+position = Vector3(-0.091180, -0.069500, 0.000000)
+normal = Vector3(0.000000, -1.000000, 0.000000)
+accepts = Array[StringName]([&"grip"])
+
+[resource]
+script = ExtResource("1_part")
+visual_scene = ExtResource("2_visual")
+authored_fit = true
+overhang_back_m = 0.02
+overhang_forward_m = 0.02
+overhang_down_m = 0.01
+id = &"receiver_xlarge"
+cell_label = "Siege"
+display_name = "Siege Receiver"
+part_class = 0
+description = "Six cells of rail and a barrel plate for a wall of barrels. Slow to swing, impossible to ignore."
+footprint = Vector2i(6, 3)
+max_cells = 18
+stat_mods = {
+"handling": -0.30,
+"heat": 0.16,
+"capacity": 10.0
+}
+mirrorable = true
+mass_kg = 1.05
+poly_budget = 560
+mounts = [SubResource("Mount_front_0"), SubResource("Mount_rear_1"), SubResource("Mount_top_2"), SubResource("Mount_bottom_3"), SubResource("Mount_grip_4")]

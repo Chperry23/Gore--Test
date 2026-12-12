@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_part"]
+[ext_resource type="PackedScene" path="res://scenes/parts/feed_12ga.tscn" id="2_visual"]
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+
+[sub_resource type="Resource" id="Mount_top_0"]
+script = ExtResource("9_mount")
+id = &"top"
+kind = 3
+position = Vector3(-0.00075, 0.025, 0)
+normal = Vector3(0, 1, 0)
+
+[resource]
+script = ExtResource("1_part")
+id = &"feed_12ga"
+display_name = "12ga Shell Tube"
+cell_label = "12ga Tube"
+part_class = 5
+description = "Eighteen shells in a tube under the barrel. Reloading is a commitment."
+footprint = Vector2i(3, 1)
+connect_faces = 3
+caliber = &"12ga"
+ammo_family = &"shotgun"
+stat_mods = {
+"capacity": 18.0,
+"reload": 0.25
+}
+mounts = Array[ExtResource("9_mount")]([SubResource("Mount_top_0")])
+mass_kg = 0.26
+visual_scene = ExtResource("2_visual")
+authored_fit = true
+overhang_down_m = 0.06
+overhang_up_m = 0.06
+visual_offset = Vector3(-0.002, 0.0050000004, 0)

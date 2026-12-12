@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/enemy_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = &"archer"
+display_name = "Archer"
+role = "Emphasizer"
+max_health = 20.0
+speed = 2.3
+damage = 9.0
+attack_range = 11.0
+windup = 0.45
+recover = 1.5
+ranged = true
+body_color = Color(0.28, 0.42, 0.55, 1)
+eye_color = Color(0.5, 0.9, 1, 1)
+body_size = Vector3(0.75, 1.7, 0.75)
+model_scale = 0.67
+tier = 1
+ammo_drop = 10

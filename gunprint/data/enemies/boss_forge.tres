@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="EnemyDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resource_defs/enemy_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = &"boss_forge"
+display_name = "The Ironjaw"
+role = "Challenger"
+max_health = 520
+speed = 2.5
+damage = 28
+attack_range = 3.2
+windup = 0.8
+recover = 1.0
+ranged = true
+body_color = Color(0.58, 0.3, 0.16, 1)
+eye_color = Color(1, 0.65, 0.2, 1)
+body_size = Vector3(2.4, 3.0, 2.4)
+boss_volley_count = 3
+boss_volley_spread_degrees = 20.0
+boss_volley_speed = 13.0
+boss_volley_damage_scale = 0.6
+boss_radial_count = 10
+boss_radial_phase_two_count = 14
+boss_radial_speed = 9.0
+boss_radial_damage_scale = 0.4
+boss_radial_origin_height = 2.2
+boss_slam_radius = 7.0
+boss_slam_cooldown = 3.5
+boss_slam_damage_scale = 1.35
+boss_radial_gap = 1
+boss_volley_origin_height = 2.2
+boss_volley_target_height = 1.0
+boss_phase_two_speed_scale = 1.25
+boss_phase_two_windup = 0.6
+boss_phase_two_recover = 0.8
+boss_phase_two_range = 5.5
+model_offset_y = 0.2
+model_scale = 1.21
+tier = 2
+ammo_drop = 40
+is_boss = true
+boss_zone = 2
+boss_style = &"slam"
+armor = 16
+stagger_resistance = 0.8
+stagger_time = 0.5
+burn_tick_seconds = 0.5

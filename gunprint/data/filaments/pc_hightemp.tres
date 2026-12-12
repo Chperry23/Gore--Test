@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="FilamentDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/filament_def.gd" id="1_l07uw"]
+
+[resource]
+script = ExtResource("1_l07uw")
+id = &"pc_hightemp"
+display_name = "Polycarbonate"
+description = "Laughs at heat. Brittle if you drop it."
+strength = 0.6
+heat = 0.95
+flex = 0.3
+cost_per_cell = 5
+print_seconds_per_cell = 3.0
+failure_chance = 0.05
+tint = Color(0.55, 0.6, 0.66, 1)

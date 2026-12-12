@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="AmmoDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/ammo_def.gd" id="1_ammo"]
+
+[resource]
+script = ExtResource("1_ammo")
+id = &"10mm"
+display_name = "10mm Auto"
+family = 0
+description = "Fast pistol round with real penetration."
+starting_units = 60
+damage_mult = 1.05
+velocity_mult = 1.15
+recoil_mult = 1.15
+spread_add = 0.0
+penetration_add = 1.0
+pellets_add = 0

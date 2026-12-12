@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/combat/casing.gd" id="1_casing"]
+[ext_resource type="PackedScene" path="res://assets/guns/polygonal/ammo/shotgun_bullet_1.glb" id="2_shell"]
+
+[node name="ShotgunCasing" type="Node3D"]
+script = ExtResource("1_casing")
+
+[node name="Model" parent="." instance=ExtResource("2_shell")]
+scale = Vector3(0.22, 0.22, 0.22)

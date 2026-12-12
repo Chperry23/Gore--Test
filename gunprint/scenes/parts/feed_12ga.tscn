@@ -1,0 +1,80 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="Mat_body"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="Mat_dark"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_accent.tres" id="Mat_accent"]
+
+[sub_resource type="CylinderMesh" id="Tube"]
+material = ExtResource("Mat_dark")
+top_radius = 0.018
+bottom_radius = 0.018
+height = 0.14
+radial_segments = 20
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Band"]
+material = ExtResource("Mat_body")
+top_radius = 0.019
+bottom_radius = 0.019
+height = 0.008
+radial_segments = 20
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Follower"]
+material = ExtResource("Mat_accent")
+top_radius = 0.019
+bottom_radius = 0.019
+height = 0.012
+radial_segments = 16
+rings = 1
+
+[sub_resource type="CylinderMesh" id="EndCap"]
+material = ExtResource("Mat_dark")
+top_radius = 0.019
+bottom_radius = 0.019
+height = 0.009
+radial_segments = 16
+rings = 1
+
+[sub_resource type="BoxMesh" id="RailClamp"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.03, 0.008, 0.036)
+
+[sub_resource type="BoxMesh" id="LoadingGate"]
+material = ExtResource("Mat_body")
+size = Vector3(0.028, 0.01, 0.024)
+
+[node name="feed_12ga" type="Node3D"]
+
+[node name="Tube" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.007, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("Tube")
+
+[node name="BandA" type="MeshInstance3D" parent="."]
+position = Vector3(-0.045, 0.004, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("Band")
+
+[node name="BandB" type="MeshInstance3D" parent="."]
+position = Vector3(0.035, 0.004, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("Band")
+
+[node name="Follower" type="MeshInstance3D" parent="."]
+position = Vector3(-0.068, 0.006, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("Follower")
+
+[node name="EndCap" type="MeshInstance3D" parent="."]
+position = Vector3(0.068, 0.006, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("EndCap")
+
+[node name="RailClamp" type="MeshInstance3D" parent="."]
+position = Vector3(0.045, 0.006, 0)
+mesh = SubResource("RailClamp")
+
+[node name="LoadingGate" type="MeshInstance3D" parent="."]
+position = Vector3(-0.045, 0.006, 0)
+mesh = SubResource("LoadingGate")

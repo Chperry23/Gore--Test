@@ -1,0 +1,45 @@
+[gd_resource type="Resource" script_class="AscensionTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resource_defs/ascension_tuning.gd" id="1_asc"]
+
+[resource]
+script = ExtResource("1_asc")
+overflow_health_mult = 1.08
+overflow_damage_mult = 1.05
+modifiers = Array[Dictionary]([{
+"id": "hardened",
+"name": "HARDENED",
+"description": "Enemies have 20% more health.",
+"enemy_health_mult": 1.2,
+"enemy_damage_mult": 1.0
+}, {
+"id": "frenzied",
+"name": "FRENZIED",
+"description": "Enemies deal 15% more damage.",
+"enemy_health_mult": 1.0,
+"enemy_damage_mult": 1.15
+}, {
+"id": "relentless",
+"name": "RELENTLESS",
+"description": "Enemies have 30% more health and 10% more damage.",
+"enemy_health_mult": 1.3,
+"enemy_damage_mult": 1.1
+}, {
+"id": "doomed",
+"name": "DOOMED",
+"description": "Enemies have 40% more health.",
+"enemy_health_mult": 1.4,
+"enemy_damage_mult": 1.0
+}, {
+"id": "furious",
+"name": "FURIOUS",
+"description": "Enemies deal 30% more damage.",
+"enemy_health_mult": 1.0,
+"enemy_damage_mult": 1.3
+}, {
+"id": "merciless",
+"name": "MERCILESS",
+"description": "Enemies have 50% more health and 20% more damage.",
+"enemy_health_mult": 1.5,
+"enemy_damage_mult": 1.2
+}])

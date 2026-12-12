@@ -1,0 +1,81 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="Mat_body"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="Mat_dark"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_accent.tres" id="Mat_accent"]
+
+[sub_resource type="CylinderMesh" id="Carrier"]
+material = ExtResource("Mat_body")
+top_radius = 0.013
+bottom_radius = 0.013
+height = 0.085
+radial_segments = 16
+rings = 1
+
+[sub_resource type="BoxMesh" id="GasKey"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.02, 0.014, 0.018)
+
+[sub_resource type="CylinderMesh" id="BoltHead"]
+material = ExtResource("Mat_dark")
+top_radius = 0.01
+bottom_radius = 0.01
+height = 0.012
+radial_segments = 14
+rings = 1
+
+[sub_resource type="CylinderMesh" id="CamPin"]
+material = ExtResource("Mat_accent")
+top_radius = 0.004
+bottom_radius = 0.004
+height = 0.008
+radial_segments = 10
+rings = 1
+
+[sub_resource type="BoxMesh" id="Handle"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.03, 0.008, 0.01)
+
+[sub_resource type="BoxMesh" id="Latch"]
+material = ExtResource("Mat_accent")
+size = Vector3(0.008, 0.005, 0.014)
+
+[sub_resource type="BoxMesh" id="Spline"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.006, 0.004, 0.026)
+
+[node name="action_bolt" type="Node3D"]
+
+[node name="Carrier" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.002, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("Carrier")
+
+[node name="GasKey" type="MeshInstance3D" parent="."]
+position = Vector3(0.014, 0.017, 0)
+mesh = SubResource("GasKey")
+
+[node name="BoltHead" type="MeshInstance3D" parent="."]
+position = Vector3(0.044, 0.002, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("BoltHead")
+
+[node name="CamPin" type="MeshInstance3D" parent="."]
+position = Vector3(0.026, 0.013, 0.008)
+mesh = SubResource("CamPin")
+
+[node name="Handle" type="MeshInstance3D" parent="."]
+position = Vector3(-0.034, 0.014, 0.01)
+mesh = SubResource("Handle")
+
+[node name="Latch" type="MeshInstance3D" parent="."]
+position = Vector3(-0.046, 0.014, 0.012)
+mesh = SubResource("Latch")
+
+[node name="SplineA" type="MeshInstance3D" parent="."]
+position = Vector3(-0.012, 0.014, 0)
+mesh = SubResource("Spline")
+
+[node name="SplineB" type="MeshInstance3D" parent="."]
+position = Vector3(0.002, 0.014, 0)
+mesh = SubResource("Spline")

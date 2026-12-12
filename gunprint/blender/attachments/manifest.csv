@@ -1,0 +1,46 @@
+file,part_id,display_name,cell,footprint,mass_kg,mounts,triangles,vertices,bytes
+action_bolt.glb,action_bolt,Bolt Carrier,Bolt Carrier,2x1,0.22,,300,341,21628
+barrel_12ga.glb,barrel_12ga,12ga Barrel,12ga,3x1,0.46,rear front under top,408,396,14168
+barrel_45.glb,barrel_45,.45 Barrel,.45,3x1,0.34,rear front under top,480,477,19172
+barrel_9mm_long.glb,barrel_9mm_long,9mm Barrel (Long),9mm Long,5x1,0.4,rear front under top,480,477,19176
+barrel_9mm_short.glb,barrel_9mm_short,9mm Barrel (Short),9mm,3x1,0.28,rear front under top,480,477,19184
+barrel_pistol_long.glb,barrel_pistol_long,10mm Barrel,10mm,4x1,0.28,rear front under top,380,384,20000
+barrel_rifle.glb,barrel_rifle,5.56 Barrel,5.56,5x1,0.55,rear front under top,1237,1265,61624
+barrel_rifle_heavy.glb,barrel_rifle_heavy,Sniper Barrel,Sniper,7x1,0.9,rear front under top,466,504,25516
+barrel_rpg.glb,barrel_rpg,RPG Tube,RPG,4x1,0.8,rear front under top top_under,773,928,45608
+feed_12ga.glb,feed_12ga,12ga Shell Tube,12ga Tube,3x1,0.26,top,576,543,21640
+feed_12ga_ext.glb,feed_12ga_ext,Shell Tube Extension,Tube Ext,2x1,0.18,top,312,281,14412
+feed_45.glb,feed_45,.45 Magazine,.45 Mag,1x2,0.18,top,84,168,12672
+feed_9mm_drum.glb,feed_9mm_drum,9mm Drum Magazine,9mm Drum,2x2,0.34,top,660,655,24780
+feed_9mm_mag.glb,feed_9mm_mag,9mm Stick Magazine,9mm Mag,1x2,0.16,top,84,168,12680
+feed_pistol_long.glb,feed_pistol_long,Long Pistol Magazine,Long Mag,1x2,0.16,top,232,254,12496
+feed_revolver.glb,feed_revolver,Revolver Cylinder,Cylinder,2x1,0.12,top,746,725,35580
+feed_rifle.glb,feed_rifle,5.56 Magazine,5.56 Mag,1x2,0.22,top,284,288,14864
+feed_rifle_short.glb,feed_rifle_short,Short Rifle Magazine,Short Mag,1x2,0.16,top,232,232,11664
+fire_control_auto.glb,fire_control_auto,Full-Auto Trigger,Auto,1x1,0.09,top,288,373,19904
+fire_control_match.glb,fire_control_match,Match Trigger,Match Trigger,1x1,0.1,top,252,301,17464
+grip_angled.glb,grip_angled,Angled Grip,Grip,1x1,0.07,top,48,96,5712
+grip_rifle.glb,grip_rifle,Rifle Grip,Grip,1x1,0.06,top,893,844,42000
+grip_vertical_pack.glb,grip_vertical_pack,Vertical Grip,V-Grip,1x2,0.12,top,268,496,28820
+handguard_long.glb,handguard_long,Long Handguard,Handguard,3x1,0.26,rear top bottom,288,443,19816
+handguard_short.glb,handguard_short,Short Handguard,Short Rail,2x1,0.14,rear top bottom,288,240,13300
+light_tactical.glb,light_tactical,Tactical Light,Tactical Light,2x1,0.14,top,756,1416,77288
+muzzle_comp.glb,muzzle_comp,Compensator,Comp,1x1,0.08,rear,324,333,13400
+muzzle_comp_pack.glb,muzzle_comp_pack,Ported Compensator,Comp,1x1,0.09,rear,628,869,48736
+muzzle_flash_hider.glb,muzzle_flash_hider,Flash Hider,Hider,1x1,0.06,rear,324,333,13624
+optic_ring.glb,optic_ring,Ring Sight,Ring,1x1,0.05,bottom,408,269,16964
+receiver_basic.glb,receiver_basic,Standard Receiver,Receiver,3x2,0.62,front rear top bottom grip,732,883,43612
+receiver_compact.glb,receiver_compact,Compact Receiver,Compact Receiver,2x2,0.42,front rear top bottom grip,600,696,38608
+receiver_large.glb,receiver_large,Heavy Receiver,Large,4x2,0.78,front rear top bottom grip,444,657,28968
+receiver_xlarge.glb,receiver_xlarge,Siege Receiver,Siege,6x3,1.05,front rear top bottom grip,648,911,38668
+scope_pack_1.glb,scope_pack_1,Prism Scope,Prism,4x1,0.32,bottom,804,756,44420
+scope_pack_4.glb,scope_pack_4,Marksman Scope,Scope,3x2,0.52,bottom,1238,1874,102212
+sight_front.glb,sight_front,Front Iron Post,Front,1x1,0.05,bottom,60,120,6364
+sight_pack_1.glb,sight_pack_1,Mini Reflex Sight,Reflex,1x1,0.05,bottom,538,639,38604
+sight_pack_2.glb,sight_pack_2,Ghost Ring,Ghost Ring,1x1,0.07,bottom,886,849,50744
+sight_pack_3.glb,sight_pack_3,Aperture Sight,Aperture Sight,1x1,0.06,bottom,844,1034,59404
+sight_rear.glb,sight_rear,Rear Iron Sight,Rear,1x1,0.06,bottom,304,249,15020
+silencer_pack.glb,silencer_pack,Suppressor,Supp,2x1,0.28,rear,324,451,26868
+stock_brace.glb,stock_brace,Wire Brace,Brace,2x1,0.22,front,252,322,18308
+stock_buffer.glb,stock_buffer,Buffer Stock,Stock,2x1,0.34,front,228,274,16816
+stock_rifle.glb,stock_rifle,Rifle Stock,Stock,3x1,0.3,front,548,727,36424

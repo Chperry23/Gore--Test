@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="FilamentDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/filament_def.gd" id="1_7e641"]
+
+[resource]
+script = ExtResource("1_7e641")
+id = &"abs_cheap"
+display_name = "Scrap ABS"
+description = "Recycled, unpredictable, nearly free. Expect failures."
+strength = 0.3
+heat = 0.2
+flex = 0.4
+cost_per_cell = 1
+print_seconds_per_cell = 1.0
+failure_chance = 0.12
+tint = Color(0.72, 0.66, 0.55, 1)

@@ -1,0 +1,57 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://game/player/player.gd" id="1_player"]
+[ext_resource type="PackedScene" path="res://scenes/entities/weapon.tscn" id="2_weapon"]
+[ext_resource type="PackedScene" path="res://scenes/props/grenade_prop.tscn" id="3_grenade"]
+[ext_resource type="PackedScene" path="res://scenes/props/knife_prop.tscn" id="4_knife"]
+[ext_resource type="PackedScene" path="res://scenes/entities/kick_viewmodel.tscn" id="5_kick"]
+[ext_resource type="PackedScene" path="res://scenes/entities/player_body.tscn" id="6_body"]
+
+[sub_resource type="CapsuleShape3D" id="shape_player"]
+radius = 0.35
+height = 1.75
+
+[sub_resource type="CapsuleShape3D" id="shape_crouch"]
+radius = 0.35
+height = 1.2
+
+[sub_resource type="CapsuleShape3D" id="shape_slide"]
+radius = 0.35
+height = 1.0
+
+[node name="Player" type="CharacterBody3D"]
+collision_layer = 2
+collision_mask = 1
+script = ExtResource("1_player")
+crouch_capsule = SubResource("shape_crouch")
+slide_capsule = SubResource("shape_slide")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.9, 0)
+shape = SubResource("shape_player")
+
+[node name="Camera" type="Camera3D" parent="."]
+position = Vector3(0, 1.55, 0)
+fov = 90.0
+near = 0.02
+
+[node name="Weapon" parent="Camera" instance=ExtResource("2_weapon")]
+
+[node name="KickViewmodel" parent="Camera" instance=ExtResource("5_kick")]
+visible = false
+
+[node name="GrenadeHand" type="Node3D" parent="Camera"]
+visible = false
+position = Vector3(0.14, -0.13, -0.34)
+rotation = Vector3(-0.2, 0.35, 0.15)
+
+[node name="Grenade" parent="Camera/GrenadeHand" instance=ExtResource("3_grenade")]
+
+[node name="KnifeHand" type="Node3D" parent="Camera"]
+visible = false
+position = Vector3(0.07, -0.08, -0.22)
+rotation = Vector3(-0.3, 1.15, 0.1)
+
+[node name="Knife" parent="Camera/KnifeHand" instance=ExtResource("4_knife")]
+
+[node name="Body" parent="." instance=ExtResource("6_body")]

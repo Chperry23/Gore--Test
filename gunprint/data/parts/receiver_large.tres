@@ -1,0 +1,67 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_part"]
+[ext_resource type="PackedScene" path="res://scenes/parts/receiver_large.tscn" id="2_visual"]
+
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+[sub_resource type="Resource" id="Mount_front_0"]
+script = ExtResource("9_mount")
+id = &"front"
+kind = 0
+position = Vector3(0.105000, -0.025000, 0.000250)
+normal = Vector3(1.000000, 0.000000, 0.000000)
+accepts = Array[StringName]([&"barrel", &"rail", &"underbarrel"])
+
+[sub_resource type="Resource" id="Mount_rear_1"]
+script = ExtResource("9_mount")
+id = &"rear"
+kind = 4
+position = Vector3(-0.102000, -0.005000, 0.000250)
+normal = Vector3(-1.000000, 0.000000, 0.000000)
+
+[sub_resource type="Resource" id="Mount_top_2"]
+script = ExtResource("9_mount")
+id = &"top"
+kind = 1
+position = Vector3(0.000000, 0.049000, 0.000250)
+normal = Vector3(0.000000, 1.000000, 0.000000)
+
+[sub_resource type="Resource" id="Mount_bottom_3"]
+script = ExtResource("9_mount")
+id = &"bottom"
+kind = 3
+position = Vector3(0.035000, -0.057330, 0.000250)
+normal = Vector3(0.000000, -1.000000, 0.000000)
+accepts = Array[StringName]([&"magwell"])
+
+[sub_resource type="Resource" id="Mount_grip_4"]
+script = ExtResource("9_mount")
+id = &"grip"
+kind = 5
+position = Vector3(-0.063280, -0.057330, 0.000250)
+normal = Vector3(0.000000, -1.000000, 0.000000)
+accepts = Array[StringName]([&"grip"])
+
+[resource]
+script = ExtResource("1_part")
+visual_scene = ExtResource("2_visual")
+authored_fit = true
+overhang_back_m = 0.02
+overhang_forward_m = 0.02
+overhang_down_m = 0.01
+id = &"receiver_large"
+cell_label = "Large"
+display_name = "Heavy Receiver"
+part_class = 0
+description = "A four-cell frame with a barrel plate. Two barrels finally look intentional."
+footprint = Vector2i(4, 2)
+max_cells = 8
+stat_mods = {
+"handling": -0.18,
+"heat": 0.12,
+"capacity": 4.0
+}
+mirrorable = true
+mass_kg = 0.78
+poly_budget = 420
+mounts = [SubResource("Mount_front_0"), SubResource("Mount_rear_1"), SubResource("Mount_top_2"), SubResource("Mount_bottom_3"), SubResource("Mount_grip_4")]

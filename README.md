@@ -67,3 +67,14 @@ without opening a window.
 The bell loads its clip from a local file, not from this repository or the build: `audio_path` on the
 `LemonadeStand` node is empty by default. Point it at a local MP3 to hear the bell; without that file
 it rings visually and silently.
+
+## gunprint/ — creature gore and the Elemental Keys level
+
+A snapshot of the Gunprint project (`colas-level` work) with the visceral gore
+model ported onto its creatures and Sump07, plus the Elemental Keys level.
+It is its own Godot 4.7 project: open `gunprint/project.godot`, not the root one.
+
+- Play from the title: **ELEMENTAL KEYS** button, or open
+  `levels/elemental_keys/elemental_keys.tscn` and press F6.
+- Command line: `godot --path gunprint -- --elemental`.
+- Headless check: `godot --headless --path gunprint res://tools/elemental_probe.tscn`.

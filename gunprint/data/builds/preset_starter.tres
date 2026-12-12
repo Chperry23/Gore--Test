@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="BuildDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/build_def.gd" id="1_3e6r1"]
+
+[resource]
+script = ExtResource("1_3e6r1")
+id = &"preset_starter"
+display_name = "Starter 9mm"
+placements = Array[Dictionary]([{
+"cell": Vector2i(0, 2),
+"filament": &"pla_basic",
+"mirrored": false,
+"part": &"receiver_basic"
+}, {
+"cell": Vector2i(0, 1),
+"filament": &"pla_basic",
+"mirrored": false,
+"part": &"fire_control_auto"
+}, {
+"cell": Vector2i(1, 0),
+"filament": &"pc_hightemp",
+"mirrored": false,
+"part": &"feed_9mm_mag"
+}, {
+"cell": Vector2i(3, 2),
+"filament": &"pc_hightemp",
+"mirrored": false,
+"part": &"barrel_9mm_short"
+}])

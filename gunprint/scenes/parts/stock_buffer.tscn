@@ -1,0 +1,73 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="Mat_body"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="Mat_dark"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_accent.tres" id="Mat_accent"]
+
+[sub_resource type="BoxMesh" id="Mount"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.02, 0.03, 0.032)
+
+[sub_resource type="CylinderMesh" id="Tube"]
+material = ExtResource("Mat_dark")
+top_radius = 0.0145
+bottom_radius = 0.0145
+height = 0.088
+radial_segments = 16
+rings = 1
+
+[sub_resource type="CylinderMesh" id="CastleNut"]
+material = ExtResource("Mat_accent")
+top_radius = 0.018
+bottom_radius = 0.018
+height = 0.01
+radial_segments = 12
+rings = 1
+
+[sub_resource type="BoxMesh" id="StockBody"]
+material = ExtResource("Mat_body")
+size = Vector3(0.04, 0.046, 0.034)
+
+[sub_resource type="BoxMesh" id="ButtPad"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.01, 0.048, 0.034)
+
+[sub_resource type="BoxMesh" id="CheekRest"]
+material = ExtResource("Mat_body")
+size = Vector3(0.03, 0.007, 0.028)
+
+[sub_resource type="BoxMesh" id="QdCup"]
+material = ExtResource("Mat_accent")
+size = Vector3(0.008, 0.008, 0.004)
+
+[node name="stock_buffer" type="Node3D"]
+
+[node name="Mount" type="MeshInstance3D" parent="."]
+position = Vector3(0.04, 0, 0)
+mesh = SubResource("Mount")
+
+[node name="BufferTube" type="MeshInstance3D" parent="."]
+position = Vector3(-0.006, 0.004, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("Tube")
+
+[node name="CastleNut" type="MeshInstance3D" parent="."]
+position = Vector3(0.028, 0.004, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("CastleNut")
+
+[node name="StockBody" type="MeshInstance3D" parent="."]
+position = Vector3(-0.028, 0.0, 0)
+mesh = SubResource("StockBody")
+
+[node name="ButtPad" type="MeshInstance3D" parent="."]
+position = Vector3(-0.044, 0.0, 0)
+mesh = SubResource("ButtPad")
+
+[node name="CheekRest" type="MeshInstance3D" parent="."]
+position = Vector3(-0.028, 0.02, 0)
+mesh = SubResource("CheekRest")
+
+[node name="QdCup" type="MeshInstance3D" parent="."]
+position = Vector3(-0.02, 0.0, 0.018)
+mesh = SubResource("QdCup")

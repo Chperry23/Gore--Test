@@ -1,0 +1,18 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/enemies/enemy.gd" id="1_enemy"]
+
+[sub_resource type="CapsuleShape3D" id="shape_body"]
+radius = 0.3825
+height = 1.45
+
+[node name="Enemy" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("1_enemy")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.725, 0)
+shape = SubResource("shape_body")
+
+[node name="Visual" type="Node3D" parent="."]

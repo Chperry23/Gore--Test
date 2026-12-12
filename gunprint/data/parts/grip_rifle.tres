@@ -1,0 +1,36 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_part"]
+[ext_resource type="PackedScene" path="res://scenes/parts/grip_rifle.tscn" id="2_visual"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="3_mat"]
+
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+[sub_resource type="Resource" id="Mount_top_0"]
+script = ExtResource("9_mount")
+id = &"top"
+kind = 5
+position = Vector3(0.000035, 0.025015, 0.000000)
+normal = Vector3(0.000000, 1.000000, 0.000000)
+
+[resource]
+script = ExtResource("1_part")
+visual_scene = ExtResource("2_visual")
+visual_material = ExtResource("3_mat")
+authored_fit = true
+id = &"grip_rifle"
+cell_label = "Grip"
+display_name = "Rifle Grip"
+part_class = 8
+description = "A full hand on the frame. Prints in two minutes and changes the swing."
+footprint = Vector2i(1, 1)
+connect_faces = 1
+stat_mods = {
+"handling": 0.12,
+"recoil": -0.004,
+}
+mirrorable = true
+overhang_up_m = 0.012
+overhang_down_m = 0.13
+mass_kg = 0.06
+poly_budget = 1100
+mounts = [SubResource("Mount_top_0")]

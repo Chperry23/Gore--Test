@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_part"]
+[ext_resource type="PackedScene" path="res://scenes/parts/light_tactical.tscn" id="2_visual"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="3_mat"]
+
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+[sub_resource type="Resource" id="Mount_top_0"]
+script = ExtResource("9_mount")
+id = &"top"
+kind = 5
+position = Vector3(0.000000, 0.022033, 0.000000)
+normal = Vector3(0.000000, 1.000000, 0.000000)
+
+[resource]
+script = ExtResource("1_part")
+visual_scene = ExtResource("2_visual")
+visual_scale = Vector3(1, 1, 1)
+visual_material = ExtResource("3_mat")
+uniform_fit = true
+id = &"light_tactical"
+display_name = "Tactical Light"
+part_class = 10
+description = "Battery lamp on the rail. Now you can see the room."
+footprint = Vector2i(2, 1)
+connect_faces = 1
+stat_mods = {
+"handling": 0.02,
+}
+mirrorable = true
+mass_kg = 0.14
+poly_budget = 672
+mounts = [SubResource("Mount_top_0")]

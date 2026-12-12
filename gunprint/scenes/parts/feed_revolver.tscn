@@ -1,0 +1,53 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/guns/modular/Cylinder_Pistol_1.glb" id="1_model"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="2_dark"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="3_body"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_accent.tres" id="4_accent"]
+
+[sub_resource type="CylinderMesh" id="Cylinder"]
+material = ExtResource("2_dark")
+top_radius = 0.0220
+bottom_radius = 0.0220
+height = 0.0400
+radial_segments = 24
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Face"]
+material = ExtResource("3_body")
+top_radius = 0.0180
+bottom_radius = 0.0180
+height = 0.0430
+radial_segments = 24
+rings = 1
+
+[sub_resource type="BoxMesh" id="WellLip"]
+material = ExtResource("2_dark")
+size = Vector3(0.0500, 0.0080, 0.0450)
+
+[sub_resource type="CylinderMesh" id="Key"]
+material = ExtResource("4_accent")
+top_radius = 0.0060
+bottom_radius = 0.0060
+height = 0.0030
+radial_segments = 12
+rings = 1
+
+[node name="feed_revolver" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+position = Vector3(0.0025, 0.0, 0.0)
+scale = Vector3(0.38, 0.09, 0.25)
+
+[node name="Cylinder" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.002, 0)
+
+[node name="Face" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.002, 0.021)
+
+[node name="WellLip" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.021, 0)
+
+[node name="Key" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.002, 0.0235)
+rotation_degrees = Vector3(0, 0, 90)

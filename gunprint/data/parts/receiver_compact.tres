@@ -1,0 +1,62 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_nc6dv"]
+[ext_resource type="PackedScene" path="res://scenes/parts/receiver_compact.tscn" id="2_visual"]
+
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+[sub_resource type="Resource" id="Mount_front_0"]
+script = ExtResource("9_mount")
+id = &"front"
+kind = 0
+position = Vector3(0.045000, -0.025000, 0.001500)
+normal = Vector3(1.000000, 0.000000, 0.000000)
+accepts = Array[StringName]([&"barrel", &"rail", &"underbarrel"])
+
+[sub_resource type="Resource" id="Mount_rear_1"]
+script = ExtResource("9_mount")
+id = &"rear"
+kind = 4
+position = Vector3(-0.040000, -0.005000, 0.001500)
+normal = Vector3(-1.000000, 0.000000, 0.000000)
+
+[sub_resource type="Resource" id="Mount_top_2"]
+script = ExtResource("9_mount")
+id = &"top"
+kind = 1
+position = Vector3(0.001000, 0.020000, 0.001500)
+normal = Vector3(0.000000, 1.000000, 0.000000)
+
+[sub_resource type="Resource" id="Mount_bottom_3"]
+script = ExtResource("9_mount")
+id = &"bottom"
+kind = 3
+position = Vector3(0.006000, -0.050964, 0.001500)
+normal = Vector3(0.000000, -1.000000, 0.000000)
+accepts = Array[StringName]([&"magwell"])
+
+[sub_resource type="Resource" id="Mount_grip_4"]
+script = ExtResource("9_mount")
+id = &"grip"
+kind = 5
+position = Vector3(-0.027560, -0.050964, 0.001500)
+normal = Vector3(0.000000, -1.000000, 0.000000)
+accepts = Array[StringName]([&"grip"])
+
+[resource]
+script = ExtResource("1_nc6dv")
+visual_scene = ExtResource("2_visual")
+authored_fit = true
+overhang_forward_m = 0.005
+id = &"receiver_compact"
+display_name = "Compact Receiver"
+description = "Half the frame, twice the hands. Fast to swing, light on rounds."
+footprint = Vector2i(2, 2)
+stat_mods = {
+"capacity": -2.0,
+"damage": -1.5,
+"handling": 0.1
+}
+mirrorable = true
+mass_kg = 0.42
+poly_budget = 240
+mounts = [SubResource("Mount_front_0"), SubResource("Mount_rear_1"), SubResource("Mount_top_2"), SubResource("Mount_bottom_3"), SubResource("Mount_grip_4")]

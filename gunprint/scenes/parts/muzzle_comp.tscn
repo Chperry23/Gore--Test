@@ -1,0 +1,60 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="Mat_dark"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_accent.tres" id="Mat_accent"]
+
+[sub_resource type="CylinderMesh" id="Body"]
+material = ExtResource("Mat_dark")
+top_radius = 0.017
+bottom_radius = 0.017
+height = 0.042
+radial_segments = 16
+rings = 1
+
+[sub_resource type="BoxMesh" id="Port"]
+material = ExtResource("Mat_accent")
+size = Vector3(0.005, 0.014, 0.03)
+
+[sub_resource type="CylinderMesh" id="Crown"]
+material = ExtResource("Mat_accent")
+top_radius = 0.0185
+bottom_radius = 0.0185
+height = 0.006
+radial_segments = 16
+rings = 1
+
+[sub_resource type="CylinderMesh" id="MountRing"]
+material = ExtResource("Mat_dark")
+top_radius = 0.015
+bottom_radius = 0.015
+height = 0.008
+radial_segments = 16
+rings = 1
+
+[node name="muzzle_comp" type="Node3D"]
+
+[node name="Body" type="MeshInstance3D" parent="."]
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("Body")
+
+[node name="PortA" type="MeshInstance3D" parent="."]
+position = Vector3(-0.008, 0.012, 0)
+mesh = SubResource("Port")
+
+[node name="PortB" type="MeshInstance3D" parent="."]
+position = Vector3(0.002, 0.012, 0)
+mesh = SubResource("Port")
+
+[node name="PortC" type="MeshInstance3D" parent="."]
+position = Vector3(0.012, 0.012, 0)
+mesh = SubResource("Port")
+
+[node name="Crown" type="MeshInstance3D" parent="."]
+position = Vector3(0.019, 0, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("Crown")
+
+[node name="MountRing" type="MeshInstance3D" parent="."]
+position = Vector3(-0.019, 0, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("MountRing")

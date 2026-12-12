@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_16dps"]
+[ext_resource type="PackedScene" path="res://scenes/parts/optic_ring.tscn" id="2_visual"]
+
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+[sub_resource type="Resource" id="Mount_bottom_0"]
+script = ExtResource("9_mount")
+id = &"bottom"
+kind = 1
+position = Vector3(0.000000, -0.054000, 0.000000)
+normal = Vector3(0.000000, -1.000000, 0.000000)
+
+[resource]
+script = ExtResource("1_16dps")
+visual_scene = ExtResource("2_visual")
+uniform_fit = true
+authored_fit = true
+overhang_down_m = 0.06
+id = &"optic_ring"
+cell_label = "Ring"
+display_name = "Ring Sight"
+part_class = 9
+description = "A ring and a post. Suddenly you can hit things."
+connect_faces = 4
+stat_mods = {
+"handling": 0.05,
+"spread": -0.45
+}
+mirrorable = false
+mass_kg = 0.05
+poly_budget = 240
+mounts = [SubResource("Mount_bottom_0")]

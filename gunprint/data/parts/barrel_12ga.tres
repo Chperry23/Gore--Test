@@ -1,0 +1,69 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_6skcj"]
+[ext_resource type="PackedScene" path="res://scenes/parts/barrel_12ga.tscn" id="2_visual"]
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+
+[sub_resource type="Resource" id="Mount_rear_0"]
+script = ExtResource("9_mount")
+id = &"rear"
+kind = 0
+position = Vector3(-0.065, 0.002, 0)
+normal = Vector3(-1, 0, 0)
+
+[sub_resource type="Resource" id="Mount_front_1"]
+script = ExtResource("9_mount")
+id = &"front"
+kind = 6
+position = Vector3(0.064, 0.002, 0)
+normal = Vector3(1, 0, 0)
+
+[sub_resource type="Resource" id="Mount_under_2"]
+script = ExtResource("9_mount")
+id = &"under"
+kind = 2
+position = Vector3(-0.00325, -0.0185, 0)
+normal = Vector3(0, -1, 0)
+accepts = Array[StringName]([&"underbarrel", &"magwell", &"grip"])
+
+[sub_resource type="Resource" id="Mount_top_3"]
+script = ExtResource("9_mount")
+id = &"top"
+position = Vector3(-0.00325, 0.0225, 0)
+normal = Vector3(0, 1, 0)
+
+[resource]
+script = ExtResource("1_6skcj")
+id = &"barrel_12ga"
+display_name = "12ga Barrel"
+cell_label = "12ga"
+part_class = 2
+description = "Six pellets, one promise: nothing survives the doorway."
+footprint = Vector2i(3, 1)
+connect_faces = 8
+caliber = &"12ga"
+ammo_family = &"shotgun"
+ammo_cost = 3
+stat_mods = {
+"damage": 2.0,
+"heat": 0.12,
+"recoil": 0.02,
+"spread": 2.5,
+"velocity": -0.2
+}
+mounts = Array[ExtResource("9_mount")]([SubResource("Mount_rear_0"), SubResource("Mount_front_1"), SubResource("Mount_under_2"), SubResource("Mount_top_3")])
+falloff_start_m = 7.0
+falloff_end_m = 18.0
+falloff_min = 0.45
+penetration = 8.0
+burn_dps = 2.0
+burn_seconds = 3.0
+stagger_force = 8.0
+mass_kg = 0.46
+poly_budget = 240
+visual_scene = ExtResource("2_visual")
+authored_fit = true
+overhang_down_m = 0.06
+overhang_up_m = 0.06
+overhang_back_m = 0.015
+visual_offset = Vector3(-0.015000001, 4.749745e-11, 0)

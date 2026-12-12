@@ -1,0 +1,12 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/kaykit/props/rubble_large.glb" id="1_model"]
+[ext_resource type="Script" path="res://game/dungeon/dungeon_prop.gd" id="2_prop"]
+
+[node name="KaykitRubble" type="Node3D"]
+script = ExtResource("2_prop")
+brightness = 1.35
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+position = Vector3(0, -0.05, 0)
+scale = Vector3(0.34, 0.34, 0.34)

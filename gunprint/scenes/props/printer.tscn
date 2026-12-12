@@ -1,0 +1,171 @@
+[gd_scene load_steps=25 format=3]
+
+[ext_resource type="Script" path="res://game/dungeon/printer.gd" id="1_printer"]
+[ext_resource type="Mesh" path="res://assets/dungeon/kit/Table_Small.obj" id="2_table"]
+[ext_resource type="PackedScene" path="res://scenes/entities/interactable.tscn" id="3_interactable"]
+[ext_resource type="AudioStream" path="res://assets/audio/ambience/printer_hum.wav" id="4_hum"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_table"]
+albedo_color = Color(0.32, 0.3, 0.28, 1)
+roughness = 0.8
+
+[sub_resource type="StandardMaterial3D" id="Mat_cabinet"]
+albedo_color = Color(0.16, 0.18, 0.2, 1)
+roughness = 0.55
+
+[sub_resource type="StandardMaterial3D" id="Mat_seam"]
+albedo_color = Color(0.105, 0.255, 0.285, 1)
+emission_enabled = true
+emission = Color(0.35, 0.85, 0.95, 1)
+emission_energy_multiplier = 1.4
+
+[sub_resource type="StandardMaterial3D" id="Mat_window"]
+albedo_color = Color(0.075, 0.21, 0.24, 1)
+emission_enabled = true
+emission = Color(0.25, 0.7, 0.8, 1)
+emission_energy_multiplier = 1.1
+
+[sub_resource type="StandardMaterial3D" id="Mat_bed"]
+albedo_color = Color(0.28, 0.3, 0.32, 1)
+roughness = 0.45
+
+[sub_resource type="StandardMaterial3D" id="Mat_gantry"]
+albedo_color = Color(0.34, 0.37, 0.4, 1)
+roughness = 0.5
+
+[sub_resource type="StandardMaterial3D" id="Mat_head"]
+albedo_color = Color(0.12, 0.13, 0.15, 1)
+roughness = 0.5
+
+[sub_resource type="StandardMaterial3D" id="Mat_nozzle"]
+albedo_color = Color(0.3, 0.165, 0.06, 1)
+emission_enabled = true
+emission = Color(1, 0.55, 0.2, 1)
+emission_energy_multiplier = 1.2
+
+[sub_resource type="StandardMaterial3D" id="Mat_spool"]
+albedo_color = Color(0.85, 0.48, 0.16, 1)
+roughness = 0.6
+
+[sub_resource type="BoxMesh" id="Mesh_cabinet"]
+material = SubResource("Mat_cabinet")
+size = Vector3(0.9, 0.56, 0.7)
+
+[sub_resource type="BoxMesh" id="Mesh_seam"]
+material = SubResource("Mat_seam")
+size = Vector3(0.92, 0.05, 0.72)
+
+[sub_resource type="BoxMesh" id="Mesh_window"]
+material = SubResource("Mat_window")
+size = Vector3(0.5, 0.24, 0.025)
+
+[sub_resource type="BoxMesh" id="Mesh_bed"]
+material = SubResource("Mat_bed")
+size = Vector3(0.66, 0.045, 0.52)
+
+[sub_resource type="BoxMesh" id="Mesh_post"]
+material = SubResource("Mat_gantry")
+size = Vector3(0.075, 0.66, 0.075)
+
+[sub_resource type="BoxMesh" id="Mesh_beam"]
+material = SubResource("Mat_gantry")
+size = Vector3(0.88, 0.12, 0.2)
+
+[sub_resource type="BoxMesh" id="Mesh_head"]
+material = SubResource("Mat_head")
+size = Vector3(0.17, 0.2, 0.17)
+
+[sub_resource type="CylinderMesh" id="Mesh_nozzle"]
+material = SubResource("Mat_nozzle")
+top_radius = 0.015
+bottom_radius = 0.045
+height = 0.1
+
+[sub_resource type="CylinderMesh" id="Mesh_spool"]
+material = SubResource("Mat_spool")
+top_radius = 0.16
+bottom_radius = 0.16
+height = 0.1
+
+[sub_resource type="BoxShape3D" id="Shape_table"]
+size = Vector3(1.65, 0.8, 1.05)
+
+[sub_resource type="BoxShape3D" id="Shape_printer"]
+size = Vector3(0.95, 1.3, 0.75)
+
+[node name="Printer" type="Node3D"]
+script = ExtResource("1_printer")
+
+[node name="Table" type="MeshInstance3D" parent="."]
+mesh = ExtResource("2_table")
+material_override = SubResource("Mat_table")
+
+[node name="PrinterBody" type="Node3D" parent="."]
+position = Vector3(0, 0.78, 0)
+
+[node name="Cabinet" type="MeshInstance3D" parent="PrinterBody"]
+position = Vector3(0, 0.28, 0)
+mesh = SubResource("Mesh_cabinet")
+
+[node name="Seam" type="MeshInstance3D" parent="PrinterBody"]
+position = Vector3(0, 0.5, 0)
+mesh = SubResource("Mesh_seam")
+
+[node name="Window" type="MeshInstance3D" parent="PrinterBody"]
+position = Vector3(0, 0.3, 0.36)
+mesh = SubResource("Mesh_window")
+
+[node name="Bed" type="MeshInstance3D" parent="PrinterBody"]
+position = Vector3(0, 0.62, 0)
+mesh = SubResource("Mesh_bed")
+
+[node name="PostLeft" type="MeshInstance3D" parent="PrinterBody"]
+position = Vector3(-0.41, 0.89, -0.22)
+mesh = SubResource("Mesh_post")
+
+[node name="PostRight" type="MeshInstance3D" parent="PrinterBody"]
+position = Vector3(0.41, 0.89, -0.22)
+mesh = SubResource("Mesh_post")
+
+[node name="Beam" type="MeshInstance3D" parent="PrinterBody"]
+position = Vector3(0, 1.17, -0.22)
+mesh = SubResource("Mesh_beam")
+
+[node name="Head" type="MeshInstance3D" parent="PrinterBody"]
+position = Vector3(0, 0.98, -0.05)
+mesh = SubResource("Mesh_head")
+
+[node name="Nozzle" type="MeshInstance3D" parent="PrinterBody/Head"]
+position = Vector3(0, -0.13, 0)
+mesh = SubResource("Mesh_nozzle")
+
+[node name="Spool" type="MeshInstance3D" parent="PrinterBody"]
+position = Vector3(0.56, 0.42, 0)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Mesh_spool")
+
+[node name="Light" type="OmniLight3D" parent="."]
+position = Vector3(0, 1.8, 0)
+light_color = Color(0.4, 0.9, 1, 1)
+light_energy = 2.0
+omni_range = 8.0
+
+[node name="Hum" type="AudioStreamPlayer3D" parent="."]
+stream = ExtResource("4_hum")
+volume_db = -20.0
+unit_size = 3.0
+max_distance = 12.0
+
+[node name="Body" type="StaticBody3D" parent="."]
+
+[node name="TableShape" type="CollisionShape3D" parent="Body"]
+position = Vector3(0, 0.4, 0)
+shape = SubResource("Shape_table")
+
+[node name="PrinterShape" type="CollisionShape3D" parent="Body"]
+position = Vector3(0, 1.4, 0)
+shape = SubResource("Shape_printer")
+
+[node name="Interactable" parent="." instance=ExtResource("3_interactable")]
+position = Vector3(0, 1, 0)
+prompt_text = "Use the printer"

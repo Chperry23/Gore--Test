@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://mpl1hs0w5f12"
+path="res://.godot/imported/Wall_Modular.obj-8a885760fbe52523c5c29c5d44a56e8d.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Wall_Modular.obj-8a885760fbe52523c5c29c5d44a56e8d.mesh"]
+
+source_file="res://assets/dungeon/kit/Wall_Modular.obj"
+dest_files=["res://.godot/imported/Wall_Modular.obj-8a885760fbe52523c5c29c5d44a56e8d.mesh", "res://.godot/imported/Wall_Modular.obj-8a885760fbe52523c5c29c5d44a56e8d.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

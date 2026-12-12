@@ -1,0 +1,56 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="Mat_body"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="Mat_dark"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_accent.tres" id="Mat_accent"]
+
+[sub_resource type="BoxMesh" id="Lips"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.026, 0.01, 0.032)
+
+[sub_resource type="BoxMesh" id="Body"]
+material = ExtResource("Mat_body")
+size = Vector3(0.026, 0.026, 0.03)
+
+[sub_resource type="BoxMesh" id="FloorPlate"]
+material = ExtResource("Mat_accent")
+size = Vector3(0.03, 0.006, 0.034)
+
+[sub_resource type="BoxMesh" id="Rib"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.002, 0.02, 0.03)
+
+[node name="feed_9mm_mag" type="Node3D"]
+
+[node name="Lips" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.043, 0)
+mesh = SubResource("Lips")
+
+[node name="BodyA" type="MeshInstance3D" parent="."]
+position = Vector3(0.001, 0.025, 0)
+mesh = SubResource("Body")
+
+[node name="BodyB" type="MeshInstance3D" parent="."]
+position = Vector3(-0.001, 0.0, 0)
+rotation_degrees = Vector3(0, 0, 3)
+mesh = SubResource("Body")
+
+[node name="BodyC" type="MeshInstance3D" parent="."]
+position = Vector3(-0.004, -0.024, 0)
+rotation_degrees = Vector3(0, 0, 7)
+mesh = SubResource("Body")
+
+[node name="RibA" type="MeshInstance3D" parent="."]
+position = Vector3(0.013, 0.004, 0)
+rotation_degrees = Vector3(0, 0, 3)
+mesh = SubResource("Rib")
+
+[node name="RibB" type="MeshInstance3D" parent="."]
+position = Vector3(-0.017, -0.012, 0)
+rotation_degrees = Vector3(0, 0, 6)
+mesh = SubResource("Rib")
+
+[node name="FloorPlate" type="MeshInstance3D" parent="."]
+position = Vector3(-0.007, -0.043, 0)
+rotation_degrees = Vector3(0, 0, 9)
+mesh = SubResource("FloorPlate")

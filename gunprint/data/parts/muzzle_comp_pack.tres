@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_part"]
+[ext_resource type="PackedScene" path="res://scenes/parts/muzzle_comp_pack.tscn" id="2_visual"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="3_mat"]
+
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+[sub_resource type="Resource" id="Mount_rear_0"]
+script = ExtResource("9_mount")
+id = &"rear"
+kind = 6
+position = Vector3(-0.025000, 0.000000, 0.000000)
+normal = Vector3(-1.000000, 0.000000, 0.000000)
+
+[resource]
+script = ExtResource("1_part")
+visual_scene = ExtResource("2_visual")
+visual_scale = Vector3(1, 2.2, 2.2)
+visual_material = ExtResource("3_mat")
+uniform_fit = true
+overhang_up_m = 0.06
+overhang_down_m = 0.06
+id = &"muzzle_comp_pack"
+cell_label = "Comp"
+display_name = "Ported Compensator"
+part_class = 6
+description = "Prints a ported brake. Less climb, more bark."
+footprint = Vector2i(1, 1)
+connect_faces = 8
+stat_mods = {
+"recoil": -0.03,
+"spread": -0.1,
+"handling": -0.02,
+}
+mirrorable = true
+mass_kg = 0.09
+poly_budget = 556
+mounts = [SubResource("Mount_rear_0")]

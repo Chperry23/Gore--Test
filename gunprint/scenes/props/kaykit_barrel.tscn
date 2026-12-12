@@ -1,0 +1,22 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/kaykit/props/barrel_large_decorated.glb" id="1_model"]
+[ext_resource type="Script" path="res://game/dungeon/dungeon_prop.gd" id="2_prop"]
+
+[sub_resource type="BoxShape3D" id="shape_barrel"]
+size = Vector3(1.24, 1.62, 1.2)
+
+[node name="KaykitBarrel" type="Node3D"]
+script = ExtResource("2_prop")
+brightness = 1.45
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+scale = Vector3(0.65, 0.65, 0.65)
+
+[node name="Body" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Collision" type="CollisionShape3D" parent="Body"]
+position = Vector3(0, 0.81, 0)
+shape = SubResource("shape_barrel")

@@ -1,0 +1,23 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://workbench/room_playtest.gd" id="1_playtest"]
+
+[sub_resource type="Environment" id="Env_playtest"]
+background_mode = 1
+background_color = Color(0.02, 0.025, 0.035, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.55, 0.6, 0.7, 1)
+ambient_light_energy = 0.45
+tonemap_mode = 2
+tonemap_exposure = 1.0
+
+[node name="RoomPlaytest" type="Node3D"]
+script = ExtResource("1_playtest")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_playtest")
+
+[node name="Fill" type="OmniLight3D" parent="."]
+position = Vector3(12, 6, 9)
+light_energy = 0.6
+omni_range = 30.0

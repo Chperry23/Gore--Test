@@ -1,0 +1,36 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_part"]
+[ext_resource type="PackedScene" path="res://scenes/parts/feed_12ga_ext.tscn" id="2_visual"]
+
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+[sub_resource type="Resource" id="Mount_top_0"]
+script = ExtResource("9_mount")
+id = &"top"
+kind = 3
+position = Vector3(0.001500, 0.025000, 0.000000)
+normal = Vector3(0.000000, 1.000000, 0.000000)
+
+[resource]
+script = ExtResource("1_part")
+visual_scene = ExtResource("2_visual")
+authored_fit = true
+id = &"feed_12ga_ext"
+cell_label = "Tube Ext"
+display_name = "Shell Tube Extension"
+part_class = 5
+description = "Twelve more shells, clamped under the barrel. The tube is the magazine."
+overhang_up_m = 0.06
+overhang_down_m = 0.06
+footprint = Vector2i(2, 1)
+connect_faces = 11
+caliber = &"12ga"
+ammo_family = &"shotgun"
+stat_mods = {
+"capacity": 12.0,
+"reload": 0.05
+}
+mirrorable = true
+mass_kg = 0.18
+poly_budget = 280
+mounts = [SubResource("Mount_top_0")]

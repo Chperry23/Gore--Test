@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://workbench/room_kit/room_piece.gd" id="1_piece"]
+
+[node name="Stair" type="Node3D"]
+script = ExtResource("1_piece")
+kind = 3
+size = Vector2(2.4, 2.4)
+height = 2.55
+run = 3.6

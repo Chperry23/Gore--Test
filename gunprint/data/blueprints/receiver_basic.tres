@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="BlueprintDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/blueprint_def.gd" id="1_xc1p1"]
+
+[resource]
+script = ExtResource("1_xc1p1")
+part_id = &"receiver_basic"
+unlocked_by_default = true

@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://levels/elemental_keys/elemental_keys.gd" id="1_level"]
+
+[node name="ElementalKeys" type="Node"]
+script = ExtResource("1_level")

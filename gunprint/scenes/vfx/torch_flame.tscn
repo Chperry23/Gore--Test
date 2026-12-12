@@ -1,0 +1,17 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="SpriteFrames" path="res://assets/vfx/torch_flame_frames.tres" id="1_frames"]
+[ext_resource type="Script" path="res://game/dungeon/torch_flame.gd" id="2_flame"]
+
+[node name="TorchFlame" type="AnimatedSprite3D"]
+script = ExtResource("2_flame")
+sprite_frames = ExtResource("1_frames")
+animation = &"burn"
+autoplay = "burn"
+pixel_size = 0.0065
+billboard = 1
+shaded = false
+modulate = Color(1.45, 1.18, 0.86, 1)
+
+[node name="LightAnchor" type="Marker3D" parent="."]
+position = Vector3(0, 0.25, 0)

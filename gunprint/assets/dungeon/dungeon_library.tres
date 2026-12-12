@@ -1,0 +1,380 @@
+[gd_resource type="MeshLibrary" format=3]
+
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Arch.obj" id="1_w1pdj"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Arch_Door.obj" id="2_vy4h0"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Brick.obj" id="3_kt0o2"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Bucket.obj" id="4_0h3kg"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Chair.obj" id="5_mnp12"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Chest.obj" id="6_vx10g"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Chest_Gold.obj" id="7_1wtm1"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Cobweb.obj" id="8_77ka8"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Cobweb2.obj" id="9_h1i5c"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Coin_Pile.obj" id="10_a84j5"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Column.obj" id="11_ed645"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Column2.obj" id="12_tkcdk"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Arch_Door_bottompivot.obj" id="13_05mox"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Crate.obj" id="14_6hgdd"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Decorative_Wall.obj" id="15_y0cgs"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Fence_90_Modular.obj" id="16_ti5rr"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Fence_End_Modular.obj" id="17_g6irl"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Fence_Straight_Modular.obj" id="18_yvdya"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Floor_BricksSeparate.obj" id="19_cqsjf"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Floor_BricksSeparate2.obj" id="20_752lb"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Floor_Modular.obj" id="21_d2yjq"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Pedestal.obj" id="22_jqqen"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Pedestal2.obj" id="23_kgvyi"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Arch_bars.obj" id="24_5q4vp"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Skull.obj" id="25_gfssl"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Spikes.obj" id="26_wwr7s"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Stairs_Modular.obj" id="27_nidj5"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Stairs_SideCover.obj" id="28_jjias"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Stairs_SideCoverWall.obj" id="29_vnh7x"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Statue_Horse.obj" id="30_hoswr"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Sword_WallMount.obj" id="31_s6fj0"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Table_Big.obj" id="32_15a1k"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Table_Small.obj" id="33_e5dg4"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Torch.obj" id="34_5jib2"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Bag_Coins.obj" id="35_haqar"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Trap_empty.obj" id="36_qohwn"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Trap_spikes.obj" id="37_emy6r"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Trapdoor.obj" id="38_0j1cn"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Trapdoor_open.obj" id="39_s6wwt"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Vase.obj" id="40_4cep6"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/WallCover_Modular.obj" id="41_w3o0f"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Wall_Modular.obj" id="42_qxky1"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Bag_Standing.obj" id="43_boqef"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Banner.obj" id="44_1p0t8"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Banner_wall.obj" id="45_wokcx"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Barrel.obj" id="46_tg1l4"]
+[ext_resource type="ArrayMesh" path="res://assets/dungeon/kit/Barrel2.obj" id="47_jtxia"]
+
+[resource]
+item/0/name = "Arch"
+item/0/mesh = ExtResource("1_w1pdj")
+item/0/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/0/mesh_cast_shadow = 1
+item/0/shapes = []
+item/0/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/0/navigation_layers = 1
+item/1/name = "Arch_Door"
+item/1/mesh = ExtResource("2_vy4h0")
+item/1/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/1/mesh_cast_shadow = 1
+item/1/shapes = []
+item/1/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/1/navigation_layers = 1
+item/2/name = "Arch_Door_bottompivot"
+item/2/mesh = ExtResource("13_05mox")
+item/2/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/2/mesh_cast_shadow = 1
+item/2/shapes = []
+item/2/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/2/navigation_layers = 1
+item/3/name = "Arch_bars"
+item/3/mesh = ExtResource("24_5q4vp")
+item/3/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/3/mesh_cast_shadow = 1
+item/3/shapes = []
+item/3/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/3/navigation_layers = 1
+item/4/name = "Bag_Coins"
+item/4/mesh = ExtResource("35_haqar")
+item/4/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/4/mesh_cast_shadow = 1
+item/4/shapes = []
+item/4/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/4/navigation_layers = 1
+item/5/name = "Bag_Standing"
+item/5/mesh = ExtResource("43_boqef")
+item/5/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/5/mesh_cast_shadow = 1
+item/5/shapes = []
+item/5/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/5/navigation_layers = 1
+item/6/name = "Banner"
+item/6/mesh = ExtResource("44_1p0t8")
+item/6/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/6/mesh_cast_shadow = 1
+item/6/shapes = []
+item/6/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/6/navigation_layers = 1
+item/7/name = "Banner_wall"
+item/7/mesh = ExtResource("45_wokcx")
+item/7/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/7/mesh_cast_shadow = 1
+item/7/shapes = []
+item/7/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/7/navigation_layers = 1
+item/8/name = "Barrel"
+item/8/mesh = ExtResource("46_tg1l4")
+item/8/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/8/mesh_cast_shadow = 1
+item/8/shapes = []
+item/8/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/8/navigation_layers = 1
+item/9/name = "Barrel2"
+item/9/mesh = ExtResource("47_jtxia")
+item/9/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/9/mesh_cast_shadow = 1
+item/9/shapes = []
+item/9/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/9/navigation_layers = 1
+item/10/name = "Brick"
+item/10/mesh = ExtResource("3_kt0o2")
+item/10/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/10/mesh_cast_shadow = 1
+item/10/shapes = []
+item/10/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/10/navigation_layers = 1
+item/11/name = "Bucket"
+item/11/mesh = ExtResource("4_0h3kg")
+item/11/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/11/mesh_cast_shadow = 1
+item/11/shapes = []
+item/11/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/11/navigation_layers = 1
+item/12/name = "Chair"
+item/12/mesh = ExtResource("5_mnp12")
+item/12/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/12/mesh_cast_shadow = 1
+item/12/shapes = []
+item/12/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/12/navigation_layers = 1
+item/13/name = "Chest"
+item/13/mesh = ExtResource("6_vx10g")
+item/13/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/13/mesh_cast_shadow = 1
+item/13/shapes = []
+item/13/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/13/navigation_layers = 1
+item/14/name = "Chest_Gold"
+item/14/mesh = ExtResource("7_1wtm1")
+item/14/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/14/mesh_cast_shadow = 1
+item/14/shapes = []
+item/14/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/14/navigation_layers = 1
+item/15/name = "Cobweb"
+item/15/mesh = ExtResource("8_77ka8")
+item/15/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/15/mesh_cast_shadow = 1
+item/15/shapes = []
+item/15/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/15/navigation_layers = 1
+item/16/name = "Cobweb2"
+item/16/mesh = ExtResource("9_h1i5c")
+item/16/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/16/mesh_cast_shadow = 1
+item/16/shapes = []
+item/16/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/16/navigation_layers = 1
+item/17/name = "Coin_Pile"
+item/17/mesh = ExtResource("10_a84j5")
+item/17/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/17/mesh_cast_shadow = 1
+item/17/shapes = []
+item/17/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/17/navigation_layers = 1
+item/18/name = "Column"
+item/18/mesh = ExtResource("11_ed645")
+item/18/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/18/mesh_cast_shadow = 1
+item/18/shapes = []
+item/18/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/18/navigation_layers = 1
+item/19/name = "Column2"
+item/19/mesh = ExtResource("12_tkcdk")
+item/19/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/19/mesh_cast_shadow = 1
+item/19/shapes = []
+item/19/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/19/navigation_layers = 1
+item/20/name = "Crate"
+item/20/mesh = ExtResource("14_6hgdd")
+item/20/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/20/mesh_cast_shadow = 1
+item/20/shapes = []
+item/20/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/20/navigation_layers = 1
+item/21/name = "Decorative_Wall"
+item/21/mesh = ExtResource("15_y0cgs")
+item/21/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/21/mesh_cast_shadow = 1
+item/21/shapes = []
+item/21/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/21/navigation_layers = 1
+item/22/name = "Fence_90_Modular"
+item/22/mesh = ExtResource("16_ti5rr")
+item/22/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/22/mesh_cast_shadow = 1
+item/22/shapes = []
+item/22/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/22/navigation_layers = 1
+item/23/name = "Fence_End_Modular"
+item/23/mesh = ExtResource("17_g6irl")
+item/23/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/23/mesh_cast_shadow = 1
+item/23/shapes = []
+item/23/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/23/navigation_layers = 1
+item/24/name = "Fence_Straight_Modular"
+item/24/mesh = ExtResource("18_yvdya")
+item/24/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/24/mesh_cast_shadow = 1
+item/24/shapes = []
+item/24/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/24/navigation_layers = 1
+item/25/name = "Floor_BricksSeparate"
+item/25/mesh = ExtResource("19_cqsjf")
+item/25/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/25/mesh_cast_shadow = 1
+item/25/shapes = []
+item/25/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/25/navigation_layers = 1
+item/26/name = "Floor_BricksSeparate2"
+item/26/mesh = ExtResource("20_752lb")
+item/26/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/26/mesh_cast_shadow = 1
+item/26/shapes = []
+item/26/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/26/navigation_layers = 1
+item/27/name = "Floor_Modular"
+item/27/mesh = ExtResource("21_d2yjq")
+item/27/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/27/mesh_cast_shadow = 1
+item/27/shapes = []
+item/27/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/27/navigation_layers = 1
+item/28/name = "Pedestal"
+item/28/mesh = ExtResource("22_jqqen")
+item/28/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/28/mesh_cast_shadow = 1
+item/28/shapes = []
+item/28/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/28/navigation_layers = 1
+item/29/name = "Pedestal2"
+item/29/mesh = ExtResource("23_kgvyi")
+item/29/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/29/mesh_cast_shadow = 1
+item/29/shapes = []
+item/29/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/29/navigation_layers = 1
+item/30/name = "Skull"
+item/30/mesh = ExtResource("25_gfssl")
+item/30/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/30/mesh_cast_shadow = 1
+item/30/shapes = []
+item/30/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/30/navigation_layers = 1
+item/31/name = "Spikes"
+item/31/mesh = ExtResource("26_wwr7s")
+item/31/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/31/mesh_cast_shadow = 1
+item/31/shapes = []
+item/31/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/31/navigation_layers = 1
+item/32/name = "Stairs_Modular"
+item/32/mesh = ExtResource("27_nidj5")
+item/32/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/32/mesh_cast_shadow = 1
+item/32/shapes = []
+item/32/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/32/navigation_layers = 1
+item/33/name = "Stairs_SideCover"
+item/33/mesh = ExtResource("28_jjias")
+item/33/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/33/mesh_cast_shadow = 1
+item/33/shapes = []
+item/33/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/33/navigation_layers = 1
+item/34/name = "Stairs_SideCoverWall"
+item/34/mesh = ExtResource("29_vnh7x")
+item/34/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/34/mesh_cast_shadow = 1
+item/34/shapes = []
+item/34/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/34/navigation_layers = 1
+item/35/name = "Statue_Horse"
+item/35/mesh = ExtResource("30_hoswr")
+item/35/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/35/mesh_cast_shadow = 1
+item/35/shapes = []
+item/35/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/35/navigation_layers = 1
+item/36/name = "Sword_WallMount"
+item/36/mesh = ExtResource("31_s6fj0")
+item/36/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/36/mesh_cast_shadow = 1
+item/36/shapes = []
+item/36/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/36/navigation_layers = 1
+item/37/name = "Table_Big"
+item/37/mesh = ExtResource("32_15a1k")
+item/37/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/37/mesh_cast_shadow = 1
+item/37/shapes = []
+item/37/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/37/navigation_layers = 1
+item/38/name = "Table_Small"
+item/38/mesh = ExtResource("33_e5dg4")
+item/38/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/38/mesh_cast_shadow = 1
+item/38/shapes = []
+item/38/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/38/navigation_layers = 1
+item/39/name = "Torch"
+item/39/mesh = ExtResource("34_5jib2")
+item/39/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/39/mesh_cast_shadow = 1
+item/39/shapes = []
+item/39/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/39/navigation_layers = 1
+item/40/name = "Trap_empty"
+item/40/mesh = ExtResource("36_qohwn")
+item/40/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/40/mesh_cast_shadow = 1
+item/40/shapes = []
+item/40/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/40/navigation_layers = 1
+item/41/name = "Trap_spikes"
+item/41/mesh = ExtResource("37_emy6r")
+item/41/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/41/mesh_cast_shadow = 1
+item/41/shapes = []
+item/41/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/41/navigation_layers = 1
+item/42/name = "Trapdoor"
+item/42/mesh = ExtResource("38_0j1cn")
+item/42/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/42/mesh_cast_shadow = 1
+item/42/shapes = []
+item/42/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/42/navigation_layers = 1
+item/43/name = "Trapdoor_open"
+item/43/mesh = ExtResource("39_s6wwt")
+item/43/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/43/mesh_cast_shadow = 1
+item/43/shapes = []
+item/43/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/43/navigation_layers = 1
+item/44/name = "Vase"
+item/44/mesh = ExtResource("40_4cep6")
+item/44/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/44/mesh_cast_shadow = 1
+item/44/shapes = []
+item/44/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/44/navigation_layers = 1
+item/45/name = "WallCover_Modular"
+item/45/mesh = ExtResource("41_w3o0f")
+item/45/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/45/mesh_cast_shadow = 1
+item/45/shapes = []
+item/45/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/45/navigation_layers = 1
+item/46/name = "Wall_Modular"
+item/46/mesh = ExtResource("42_qxky1")
+item/46/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/46/mesh_cast_shadow = 1
+item/46/shapes = []
+item/46/navigation_mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/46/navigation_layers = 1

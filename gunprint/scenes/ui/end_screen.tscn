@@ -1,0 +1,228 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://game/ui/end_screen.gd" id="1_end"]
+[ext_resource type="Theme" path="res://assets/ui/theme.tres" id="ui_theme"]
+
+[ext_resource type="Texture2D" path="res://assets/icons/box.svg" id="icon_box"]
+[ext_resource type="Texture2D" path="res://assets/icons/layers.svg" id="icon_layers"]
+[ext_resource type="Texture2D" path="res://assets/icons/map.svg" id="icon_map"]
+[ext_resource type="Texture2D" path="res://assets/icons/package.svg" id="icon_package"]
+[ext_resource type="Texture2D" path="res://assets/icons/skull.svg" id="icon_skull"]
+[node name="EndScreen" type="Control"]
+theme = ExtResource("ui_theme")
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+script = ExtResource("1_end")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.018, 0.020, 0.026, 1)
+
+[node name="Title" type="Label" parent="."]
+theme_type_variation = &"DisplayL"
+layout_mode = 0
+offset_left = 0.0
+offset_top = 190.0
+offset_right = 1280.0
+offset_bottom = 262.0
+text = "YOU DIED"
+horizontal_alignment = 1
+
+[node name="Seed" type="Label" parent="."]
+theme_type_variation = &"MonoSmall"
+layout_mode = 0
+offset_left = 0.0
+offset_top = 268.0
+offset_right = 1280.0
+offset_bottom = 290.0
+text = "seed 0"
+horizontal_alignment = 1
+
+[node name="FloorsName" type="Label" parent="."]
+theme_type_variation = &"LabelMuted"
+layout_mode = 0
+offset_left = 440.0
+offset_top = 330.0
+offset_right = 640.0
+offset_bottom = 352.0
+text = "Floors reached"
+[node name="FloorsValue" type="Label" parent="."]
+theme_type_variation = &"Mono"
+layout_mode = 0
+offset_left = 660.0
+offset_top = 330.0
+offset_right = 860.0
+offset_bottom = 352.0
+text = "0"
+
+[node name="RoomsName" type="Label" parent="."]
+theme_type_variation = &"LabelMuted"
+layout_mode = 0
+offset_left = 440.0
+offset_top = 356.0
+offset_right = 640.0
+offset_bottom = 378.0
+text = "Rooms cleared"
+[node name="RoomsValue" type="Label" parent="."]
+theme_type_variation = &"Mono"
+layout_mode = 0
+offset_left = 660.0
+offset_top = 356.0
+offset_right = 860.0
+offset_bottom = 378.0
+text = "0"
+
+[node name="KillsName" type="Label" parent="."]
+theme_type_variation = &"LabelMuted"
+layout_mode = 0
+offset_left = 440.0
+offset_top = 382.0
+offset_right = 640.0
+offset_bottom = 404.0
+text = "Kills"
+[node name="KillsValue" type="Label" parent="."]
+theme_type_variation = &"Mono"
+layout_mode = 0
+offset_left = 660.0
+offset_top = 382.0
+offset_right = 860.0
+offset_bottom = 404.0
+text = "0"
+
+[node name="BlueprintsName" type="Label" parent="."]
+theme_type_variation = &"LabelMuted"
+layout_mode = 0
+offset_left = 440.0
+offset_top = 408.0
+offset_right = 640.0
+offset_bottom = 430.0
+text = "Blueprints"
+[node name="BlueprintsValue" type="Label" parent="."]
+theme_type_variation = &"Mono"
+layout_mode = 0
+offset_left = 660.0
+offset_top = 408.0
+offset_right = 860.0
+offset_bottom = 430.0
+text = "0"
+
+[node name="FilamentName" type="Label" parent="."]
+theme_type_variation = &"LabelMuted"
+layout_mode = 0
+offset_left = 440.0
+offset_top = 434.0
+offset_right = 640.0
+offset_bottom = 456.0
+text = "Filament left"
+[node name="FilamentValue" type="Label" parent="."]
+theme_type_variation = &"Mono"
+layout_mode = 0
+offset_left = 660.0
+offset_top = 434.0
+offset_right = 860.0
+offset_bottom = 456.0
+text = "0"
+
+[node name="Ascension" type="Label" parent="."]
+theme_type_variation = &"MonoSmall"
+layout_mode = 0
+offset_left = 0.0
+offset_top = 456.0
+offset_right = 1280.0
+offset_bottom = 478.0
+theme_override_colors/font_color = Color(1, 0.701961, 0.278431, 1)
+text = ""
+horizontal_alignment = 1
+
+[node name="AgainButton" type="Button" parent="."]
+theme_type_variation = &"BigButton"
+layout_mode = 0
+offset_left = 410.0
+offset_top = 488.0
+offset_right = 630.0
+offset_bottom = 534.0
+focus_mode = 0
+text = "NEW RUN"
+
+[node name="MenuButton" type="Button" parent="."]
+theme_type_variation = &"BigButton"
+layout_mode = 0
+offset_left = 650.0
+offset_top = 488.0
+offset_right = 870.0
+offset_bottom = 534.0
+focus_mode = 0
+text = "MENU"
+
+[node name="IconFloors" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 408.0
+offset_top = 331.0
+offset_right = 426.0
+offset_bottom = 349.0
+mouse_filter = 2
+texture = ExtResource("icon_map")
+expand_mode = 1
+stretch_mode = 5
+modulate = Color(0.6, 0.66, 0.72, 1)
+
+[node name="IconRooms" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 408.0
+offset_top = 357.0
+offset_right = 426.0
+offset_bottom = 375.0
+mouse_filter = 2
+texture = ExtResource("icon_package")
+expand_mode = 1
+stretch_mode = 5
+modulate = Color(0.6, 0.66, 0.72, 1)
+
+[node name="IconKills" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 408.0
+offset_top = 383.0
+offset_right = 426.0
+offset_bottom = 401.0
+mouse_filter = 2
+texture = ExtResource("icon_skull")
+expand_mode = 1
+stretch_mode = 5
+modulate = Color(0.6, 0.66, 0.72, 1)
+
+[node name="IconBlueprints" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 408.0
+offset_top = 409.0
+offset_right = 426.0
+offset_bottom = 427.0
+mouse_filter = 2
+texture = ExtResource("icon_box")
+expand_mode = 1
+stretch_mode = 5
+modulate = Color(0.6, 0.66, 0.72, 1)
+
+[node name="IconFilament" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 408.0
+offset_top = 435.0
+offset_right = 426.0
+offset_bottom = 453.0
+mouse_filter = 2
+texture = ExtResource("icon_layers")
+expand_mode = 1
+stretch_mode = 5
+modulate = Color(0.6, 0.66, 0.72, 1)
+

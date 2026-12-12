@@ -1,0 +1,36 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/guns/modular/Barrel_Pistol_1.glb" id="1_model"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="2_dark"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="3_body"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_accent.tres" id="4_accent"]
+
+[sub_resource type="CylinderMesh" id="JointCollar"]
+material = ExtResource("2_dark")
+top_radius = 0.0160
+bottom_radius = 0.0160
+height = 0.0180
+radial_segments = 16
+rings = 1
+
+[sub_resource type="CylinderMesh" id="MuzzleRing"]
+material = ExtResource("2_dark")
+top_radius = 0.0147
+bottom_radius = 0.0147
+height = 0.0100
+radial_segments = 16
+rings = 1
+
+[node name="barrel_pistol_long" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+position = Vector3(-0.0915, 0.0001, 0.0000)
+scale = Vector3(0.3320, 0.2800, 0.2500)
+
+[node name="JointCollar" type="MeshInstance3D" parent="."]
+position = Vector3(-0.0950, 0, 0)
+rotation_degrees = Vector3(0, 0, 90)
+
+[node name="MuzzleRing" type="MeshInstance3D" parent="."]
+position = Vector3(0.0940, 0, 0)
+rotation_degrees = Vector3(0, 0, 90)

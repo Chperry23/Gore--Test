@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="BlueprintDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/blueprint_def.gd" id="1_svu4n"]
+
+[resource]
+script = ExtResource("1_svu4n")
+part_id = &"barrel_9mm_short"
+unlocked_by_default = true

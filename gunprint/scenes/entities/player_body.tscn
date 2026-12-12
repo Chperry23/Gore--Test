@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/player/player_body.gd" id="1_body"]
+[ext_resource type="PackedScene" path="res://assets/characters/guard/security_guard.glb" id="2_guard"]
+
+[node name="PlayerBody" type="Node3D"]
+script = ExtResource("1_body")
+
+[node name="Guard" parent="." instance=ExtResource("2_guard")]
+transform = Transform3D(-1.05, 0, 0, 0, 1.05, 0, 0, 0, -1.05, 0, 0, 0)

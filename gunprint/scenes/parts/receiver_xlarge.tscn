@@ -1,0 +1,212 @@
+[gd_scene load_steps=24 format=3]
+
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="Mat_body"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="Mat_dark"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_accent.tres" id="Mat_accent"]
+
+[sub_resource type="BoxMesh" id="Upper"]
+material = ExtResource("Mat_body")
+size = Vector3(0.285, 0.062, 0.046)
+
+[sub_resource type="BoxMesh" id="Lower"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.275, 0.032, 0.04)
+
+[sub_resource type="BoxMesh" id="MagWell"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.055, 0.024, 0.046)
+
+[sub_resource type="BoxMesh" id="Rail"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.28, 0.007, 0.03)
+
+[sub_resource type="BoxMesh" id="Riser"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.28, 0.038, 0.046)
+
+[sub_resource type="BoxMesh" id="Tooth"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.005, 0.004, 0.03)
+
+[sub_resource type="CylinderMesh" id="Socket"]
+material = ExtResource("Mat_dark")
+top_radius = 0.021
+bottom_radius = 0.021
+height = 0.018
+radial_segments = 16
+rings = 1
+
+[sub_resource type="BoxMesh" id="RearMount"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.024, 0.03, 0.034)
+[sub_resource type="BoxMesh" id="EjectionPort"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.04, 0.016, 0.004)
+
+[sub_resource type="BoxMesh" id="DustCover"]
+material = ExtResource("Mat_body")
+size = Vector3(0.042, 0.018, 0.003)
+
+[sub_resource type="CylinderMesh" id="Pin"]
+material = ExtResource("Mat_dark")
+top_radius = 0.0045
+bottom_radius = 0.0045
+height = 0.004
+radial_segments = 10
+rings = 1
+
+[sub_resource type="BoxMesh" id="Grip"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.025, 0.055, 0.033)
+
+[sub_resource type="BoxMesh" id="GripPanel"]
+material = ExtResource("Mat_body")
+size = Vector3(0.014, 0.03, 0.003)
+
+[sub_resource type="BoxMesh" id="Mlok"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.03, 0.009, 0.006)
+
+[sub_resource type="BoxMesh" id="UnderRail"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.18, 0.007, 0.024)
+
+[sub_resource type="BoxMesh" id="BarrelPlate"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.022, 0.04, 0.048)
+
+[sub_resource type="CylinderMesh" id="QD"]
+material = ExtResource("Mat_dark")
+top_radius = 0.009
+bottom_radius = 0.009
+height = 0.008
+radial_segments = 12
+rings = 1
+
+[sub_resource type="BoxMesh" id="QDBlock"]
+material = ExtResource("Mat_body")
+size = Vector3(0.018, 0.018, 0.006)
+
+[node name="receiver_xlarge" type="Node3D"]
+
+[node name="Upper" type="MeshInstance3D" parent="."]
+position = Vector3(0.005, 0, 0)
+mesh = SubResource("Upper")
+
+[node name="Lower" type="MeshInstance3D" parent="."]
+position = Vector3(-0.01, -0.048, 0)
+mesh = SubResource("Lower")
+
+[node name="MagWell" type="MeshInstance3D" parent="."]
+position = Vector3(0.06, -0.056, 0)
+mesh = SubResource("MagWell")
+
+[node name="TopRail" type="MeshInstance3D" parent="."]
+position = Vector3(0.005, 0.0695, 0)
+mesh = SubResource("Rail")
+
+[node name="RailRiser" type="MeshInstance3D" parent="."]
+position = Vector3(0.005, 0.050, 0)
+mesh = SubResource("Riser")
+
+[node name="ToothA" type="MeshInstance3D" parent="."]
+position = Vector3(-0.09, 0.0705, 0)
+mesh = SubResource("Tooth")
+
+[node name="ToothB" type="MeshInstance3D" parent="."]
+position = Vector3(-0.03, 0.0705, 0)
+mesh = SubResource("Tooth")
+
+[node name="ToothC" type="MeshInstance3D" parent="."]
+position = Vector3(0.03, 0.0705, 0)
+mesh = SubResource("Tooth")
+
+[node name="ToothD" type="MeshInstance3D" parent="."]
+position = Vector3(0.09, 0.0705, 0)
+mesh = SubResource("Tooth")
+
+[node name="BarrelPlate" type="MeshInstance3D" parent="."]
+position = Vector3(0.142, 0, 0)
+mesh = SubResource("BarrelPlate")
+
+[node name="BarrelSocket" type="MeshInstance3D" parent="."]
+position = Vector3(0.158, -0.02, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("Socket")
+
+[node name="StockMount" type="MeshInstance3D" parent="."]
+position = Vector3(-0.152, -0.005, 0)
+mesh = SubResource("RearMount")
+[node name="EjectionPort" type="MeshInstance3D" parent="."]
+position = Vector3(0.065, 0.004, 0.021)
+mesh = SubResource("EjectionPort")
+
+[node name="DustCover" type="MeshInstance3D" parent="."]
+position = Vector3(0.065, 0.004, 0.023)
+mesh = SubResource("DustCover")
+
+[node name="TakedownRear" type="MeshInstance3D" parent="."]
+position = Vector3(-0.11, -0.018, 0.021)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Pin")
+
+[node name="TakedownFront" type="MeshInstance3D" parent="."]
+position = Vector3(0.09, -0.018, 0.021)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Pin")
+
+[node name="Grip" type="MeshInstance3D" parent="."]
+position = Vector3(-0.115, -0.035, 0)
+rotation_degrees = Vector3(0, 0, -18)
+mesh = SubResource("Grip")
+
+[node name="GripPanel" type="MeshInstance3D" parent="."]
+position = Vector3(-0.115, -0.035, 0.0185)
+rotation_degrees = Vector3(0, 0, -18)
+mesh = SubResource("GripPanel")
+
+[node name="MlokLeftFront" type="MeshInstance3D" parent="."]
+position = Vector3(0.095, -0.014, -0.021)
+mesh = SubResource("Mlok")
+
+[node name="MlokLeftMid" type="MeshInstance3D" parent="."]
+position = Vector3(0.045, -0.014, -0.021)
+mesh = SubResource("Mlok")
+
+[node name="MlokLeftRear" type="MeshInstance3D" parent="."]
+position = Vector3(-0.005, -0.014, -0.021)
+mesh = SubResource("Mlok")
+
+[node name="MlokRightFront" type="MeshInstance3D" parent="."]
+position = Vector3(0.095, -0.014, 0.021)
+mesh = SubResource("Mlok")
+
+[node name="MlokRightMid" type="MeshInstance3D" parent="."]
+position = Vector3(0.045, -0.014, 0.021)
+mesh = SubResource("Mlok")
+
+[node name="MlokRightRear" type="MeshInstance3D" parent="."]
+position = Vector3(-0.005, -0.014, 0.021)
+mesh = SubResource("Mlok")
+
+[node name="UnderRail" type="MeshInstance3D" parent="."]
+position = Vector3(0.04, -0.066, 0)
+mesh = SubResource("UnderRail")
+
+[node name="QDLeft" type="MeshInstance3D" parent="."]
+position = Vector3(-0.07, -0.002, -0.02)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("QD")
+
+[node name="QDBlockLeft" type="MeshInstance3D" parent="."]
+position = Vector3(-0.07, -0.002, -0.022)
+mesh = SubResource("QDBlock")
+
+[node name="QDRight" type="MeshInstance3D" parent="."]
+position = Vector3(-0.07, -0.002, 0.02)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("QD")
+
+[node name="QDBlockRight" type="MeshInstance3D" parent="."]
+position = Vector3(-0.07, -0.002, 0.022)
+mesh = SubResource("QDBlock")

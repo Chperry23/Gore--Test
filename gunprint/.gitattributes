@@ -1,0 +1,15 @@
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.exe binary
+*.zip binary
+*.blend binary
+*.fbx binary
+*.glb binary
+*.ogg binary
+*.wav binary
+
+*.tscn text eol=lf
+*.tres text eol=lf
+*.gd text eol=lf

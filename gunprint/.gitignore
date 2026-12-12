@@ -1,0 +1,21 @@
+# Godot
+.godot/
+.import/
+export/
+export_presets.cfg
+*.translation
+
+# Local engine download (see docs/06-toolchain-and-licence-matrix.md)
+tools/godot/
+tools/godot/*.zip
+
+# OS noise
+Thumbs.db
+.DS_Store
+
+# Python scratch (tools/*.py)
+__pycache__/
+*.pyc
+
+# Local industrial asset trials (not shipped)
+trial_assets/

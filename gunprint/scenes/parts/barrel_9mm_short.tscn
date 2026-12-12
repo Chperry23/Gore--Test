@@ -1,0 +1,95 @@
+[gd_scene load_steps=15 format=3]
+
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="Mat_body"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="Mat_dark"]
+
+[sub_resource type="CylinderMesh" id="JointCollar"]
+material = ExtResource("Mat_dark")
+top_radius = 0.0165
+bottom_radius = 0.0165
+height = 0.02
+radial_segments = 16
+rings = 1
+
+[sub_resource type="BoxMesh" id="Chamber"]
+material = ExtResource("Mat_body")
+size = Vector3(0.03, 0.026, 0.028)
+
+[sub_resource type="CylinderMesh" id="BarrelNut"]
+material = ExtResource("Mat_dark")
+top_radius = 0.0175
+bottom_radius = 0.0175
+height = 0.009
+radial_segments = 16
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Tube"]
+material = ExtResource("Mat_body")
+top_radius = 0.0095
+bottom_radius = 0.0095
+height = 0.09
+radial_segments = 16
+rings = 1
+
+[sub_resource type="BoxMesh" id="GasJournal"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.012, 0.021, 0.021)
+
+[sub_resource type="CylinderMesh" id="MuzzleRing"]
+material = ExtResource("Mat_dark")
+top_radius = 0.0115
+bottom_radius = 0.0115
+height = 0.009
+radial_segments = 16
+rings = 1
+
+[sub_resource type="BoxMesh" id="GasBlock"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.02, 0.026, 0.026)
+
+[sub_resource type="CylinderMesh" id="GasTube"]
+material = ExtResource("Mat_dark")
+top_radius = 0.0035
+bottom_radius = 0.0035
+height = 0.153
+radial_segments = 10
+rings = 1
+
+[node name="barrel_9mm_short" type="Node3D"]
+
+[node name="JointCollar" type="MeshInstance3D" parent="."]
+position = Vector3(-0.065, 0.002, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("JointCollar")
+
+[node name="Chamber" type="MeshInstance3D" parent="."]
+position = Vector3(-0.045, 0.002, 0)
+mesh = SubResource("Chamber")
+
+[node name="BarrelNut" type="MeshInstance3D" parent="."]
+position = Vector3(-0.026, 0.002, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("BarrelNut")
+
+[node name="Tube" type="MeshInstance3D" parent="."]
+position = Vector3(0.012, 0.002, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("Tube")
+
+[node name="GasJournal" type="MeshInstance3D" parent="."]
+position = Vector3(0.042, 0.002, 0)
+mesh = SubResource("GasJournal")
+
+[node name="MuzzleRing" type="MeshInstance3D" parent="."]
+position = Vector3(0.066, 0.002, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("MuzzleRing")
+
+[node name="GasBlock" type="MeshInstance3D" parent="."]
+position = Vector3(0.042, 0.005, 0)
+mesh = SubResource("GasBlock")
+
+[node name="GasTube" type="MeshInstance3D" parent="."]
+position = Vector3(-0.0345, 0.017, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("GasTube")

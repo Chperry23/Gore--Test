@@ -1,0 +1,37 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_part"]
+[ext_resource type="PackedScene" path="res://scenes/parts/stock_rifle.tscn" id="2_visual"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="3_mat"]
+
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+[sub_resource type="Resource" id="Mount_front_0"]
+script = ExtResource("9_mount")
+id = &"front"
+kind = 4
+position = Vector3(0.073000, 0.000236, 0.001000)
+normal = Vector3(1.000000, 0.000000, 0.000000)
+
+[resource]
+script = ExtResource("1_part")
+visual_scene = ExtResource("2_visual")
+visual_material = ExtResource("3_mat")
+authored_fit = true
+overhang_up_m = 0.03
+overhang_down_m = 0.03
+id = &"stock_rifle"
+cell_label = "Stock"
+display_name = "Rifle Stock"
+part_class = 7
+description = "A buffer tube, a cheek riser and a pad. The third shot stops climbing."
+footprint = Vector2i(3, 1)
+connect_faces = 2
+stat_mods = {
+"recoil": -0.015,
+"handling": 0.15,
+}
+mirrorable = true
+mass_kg = 0.3
+poly_budget = 580
+overhang_back_m = 0.03
+mounts = [SubResource("Mount_front_0")]

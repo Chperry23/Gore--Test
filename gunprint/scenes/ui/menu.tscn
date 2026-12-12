@@ -1,0 +1,634 @@
+[gd_scene load_steps=48 format=3]
+
+[ext_resource type="Script" path="res://game/ui/menu.gd" id="1_menu"]
+[ext_resource type="Theme" path="res://assets/ui/theme.tres" id="ui_theme"]
+[ext_resource type="Texture2D" path="res://assets/icons/settings.svg" id="icon_settings"]
+[ext_resource type="Texture2D" path="res://assets/ui/title_background.jpg" id="bg_title"]
+[ext_resource type="Shader" path="res://assets/shaders/ui_glass.gdshader" id="sh_glass"]
+[ext_resource type="Shader" path="res://assets/shaders/melt_transition.gdshader" id="sh_melt"]
+
+[sub_resource type="ShaderMaterial" id="mat_glass_button"]
+shader = ExtResource("sh_glass")
+shader_parameter/blur = 1.2
+shader_parameter/warp_intensity = 0.4
+shader_parameter/strength_x = 12.0
+shader_parameter/strength_y = 12.0
+shader_parameter/offset_x = 0.0
+shader_parameter/offset_y = 0.0
+shader_parameter/corner_radius = 0.28
+shader_parameter/edge_smoothness = 1.0
+shader_parameter/tint = Color(0.95, 0.97, 1, 0.16)
+shader_parameter/edge_highlight = Color(1, 1, 1, 0.32)
+shader_parameter/edge_width = 1.5
+shader_parameter/chromatic_strength = 5.0
+
+[sub_resource type="ShaderMaterial" id="mat_glass_panel"]
+shader = ExtResource("sh_glass")
+shader_parameter/blur = 1.2
+shader_parameter/warp_intensity = 0.25
+shader_parameter/strength_x = 10.0
+shader_parameter/strength_y = 10.0
+shader_parameter/offset_x = 0.0
+shader_parameter/offset_y = 0.0
+shader_parameter/corner_radius = 0.02
+shader_parameter/edge_smoothness = 1.0
+shader_parameter/tint = Color(0.02, 0.025, 0.033, 0.9)
+shader_parameter/edge_highlight = Color(1, 0.7, 0.28, 0.18)
+shader_parameter/edge_width = 1.0
+shader_parameter/chromatic_strength = 0.0
+
+[sub_resource type="ShaderMaterial" id="mat_melt_background"]
+shader = ExtResource("sh_melt")
+shader_parameter/rim_only = false
+shader_parameter/progress = 0.0
+shader_parameter/noise_scale = 15.0
+shader_parameter/edge_width = 0.04
+shader_parameter/drip = 2.2
+shader_parameter/edge_color = Color(1, 0.42, 0.06, 1)
+shader_parameter/hot_color = Color(1, 0.95, 0.76, 1)
+
+[sub_resource type="ShaderMaterial" id="mat_melt_rim"]
+shader = ExtResource("sh_melt")
+shader_parameter/rim_only = true
+shader_parameter/progress = 0.0
+shader_parameter/noise_scale = 15.0
+shader_parameter/edge_width = 0.04
+shader_parameter/drip = 2.2
+shader_parameter/edge_color = Color(1, 0.42, 0.06, 1)
+shader_parameter/hot_color = Color(1, 0.95, 0.76, 1)
+
+[node name="Menu" type="Control"]
+theme = ExtResource("ui_theme")
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+script = ExtResource("1_menu")
+
+[node name="Background" type="TextureRect" parent="."]
+material = SubResource("mat_melt_background")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("bg_title")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Scrim" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.02, 0.025, 0.033, 0.30)
+
+[node name="Rule" type="ColorRect" parent="."]
+layout_mode = 0
+offset_left = 598.0
+offset_top = 140.0
+offset_right = 682.0
+offset_bottom = 142.0
+mouse_filter = 2
+color = Color(1, 0.701961, 0.278431, 1)
+
+[node name="Title" type="Label" parent="."]
+theme_type_variation = &"DisplayXL"
+layout_mode = 0
+offset_left = 0.0
+offset_top = 148.0
+offset_right = 1280.0
+offset_bottom = 250.0
+theme_override_colors/font_color = Color(0.92, 0.96, 1, 1)
+text = "GUNPRINT"
+horizontal_alignment = 1
+
+[node name="Tagline" type="Label" parent="."]
+theme_type_variation = &"Subtitle"
+layout_mode = 0
+offset_left = 0.0
+offset_top = 256.0
+offset_right = 1280.0
+offset_bottom = 282.0
+theme_override_colors/font_color = Color(0.82, 0.88, 0.94, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.85)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 2
+theme_override_constants/shadow_outline_size = 4
+text = "print a gun   ·   clear the floor   ·   go deeper"
+horizontal_alignment = 1
+
+[node name="Controls" type="Label" parent="."]
+theme_type_variation = &"MonoSmall"
+layout_mode = 0
+offset_left = 0.0
+offset_top = 304.0
+offset_right = 1280.0
+offset_bottom = 326.0
+theme_override_colors/font_color = Color(0.72, 0.77, 0.82, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.85)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 2
+theme_override_constants/shadow_outline_size = 4
+text = "WASD move   SHIFT dash   SPACE jump / wall jump   F kick   T view   CTRL/C crouch   LMB fire   R reload   E interact   ESC pause"
+horizontal_alignment = 1
+
+[node name="ContinueButton" type="Button" parent="."]
+theme_type_variation = &"ResumeButton"
+layout_mode = 0
+offset_left = 490.0
+offset_top = 336.0
+offset_right = 790.0
+offset_bottom = 388.0
+focus_mode = 0
+disabled = true
+text = "CONTINUE"
+
+[node name="Glass" type="ColorRect" parent="ContinueButton"]
+show_behind_parent = true
+material = SubResource("mat_glass_button")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(1, 1, 1, 1)
+
+[node name="StartButton" type="Button" parent="."]
+theme_type_variation = &"PrimaryButton"
+layout_mode = 0
+offset_left = 490.0
+offset_top = 396.0
+offset_right = 790.0
+offset_bottom = 448.0
+focus_mode = 0
+text = "START RUN"
+
+[node name="Glass" type="ColorRect" parent="StartButton"]
+show_behind_parent = true
+material = SubResource("mat_glass_button")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(1, 1, 1, 1)
+
+[node name="SettingsButton" type="Button" parent="."]
+layout_mode = 0
+offset_left = 490.0
+offset_top = 456.0
+offset_right = 790.0
+offset_bottom = 496.0
+focus_mode = 0
+text = "SETTINGS"
+
+[node name="Glass" type="ColorRect" parent="SettingsButton"]
+show_behind_parent = true
+material = SubResource("mat_glass_button")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(1, 1, 1, 1)
+
+[node name="QuitButton" type="Button" parent="."]
+layout_mode = 0
+offset_left = 490.0
+offset_top = 504.0
+offset_right = 790.0
+offset_bottom = 544.0
+focus_mode = 0
+text = "QUIT"
+
+[node name="Glass" type="ColorRect" parent="QuitButton"]
+show_behind_parent = true
+material = SubResource("mat_glass_button")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(1, 1, 1, 1)
+
+[node name="Footer" type="Label" parent="."]
+theme_type_variation = &"MonoSmall"
+layout_mode = 0
+offset_left = 0.0
+offset_top = 640.0
+offset_right = 1280.0
+offset_bottom = 662.0
+theme_override_colors/font_color = Color(0.7, 0.75, 0.8, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.85)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 2
+theme_override_constants/shadow_outline_size = 4
+text = ""
+horizontal_alignment = 1
+
+[node name="SettingsPanel" type="Control" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Background" type="ColorRect" parent="SettingsPanel"]
+material = SubResource("mat_glass_panel")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(1, 1, 1, 1)
+
+[node name="Heading" type="Label" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 460.0
+offset_top = 114.0
+offset_right = 960.0
+offset_bottom = 156.0
+text = "SETTINGS"
+theme_type_variation = &"DisplayM"
+
+[node name="IconSettings" type="TextureRect" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 432.0
+offset_top = 120.0
+offset_right = 452.0
+offset_bottom = 140.0
+texture = ExtResource("icon_settings")
+
+[node name="Rule" type="ColorRect" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 460.0
+offset_top = 176.0
+offset_right = 544.0
+offset_bottom = 178.0
+mouse_filter = 2
+color = Color(1, 0.701961, 0.278431, 1)
+
+[node name="SensitivityLabel" type="Label" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 460.0
+offset_top = 196.0
+offset_right = 960.0
+offset_bottom = 218.0
+text = "Look sensitivity"
+theme_type_variation = &"LabelMuted"
+
+[node name="BobLabel" type="Label" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 880.0
+offset_top = 196.0
+offset_right = 1200.0
+offset_bottom = 218.0
+text = "View bob"
+theme_type_variation = &"LabelMuted"
+
+[node name="Sensitivity" type="HSlider" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 460.0
+offset_top = 222.0
+offset_right = 860.0
+offset_bottom = 242.0
+min_value = 0.0005
+max_value = 0.008
+step = 0.0001
+value = 0.0028
+
+[node name="Bob" type="HSlider" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 880.0
+offset_top = 222.0
+offset_right = 1180.0
+offset_bottom = 242.0
+min_value = 0
+max_value = 2
+step = 0.05
+value = 1
+
+[node name="FovLabel" type="Label" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 460.0
+offset_top = 258.0
+offset_right = 960.0
+offset_bottom = 280.0
+text = "Field of view"
+theme_type_variation = &"LabelMuted"
+
+[node name="DamageNumbers" type="CheckButton" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 880.0
+offset_top = 258.0
+offset_right = 1120.0
+offset_bottom = 290.0
+text = "Damage numbers"
+focus_mode = 0
+
+[node name="Fov" type="HSlider" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 460.0
+offset_top = 284.0
+offset_right = 860.0
+offset_bottom = 304.0
+min_value = 60
+max_value = 96
+step = 1
+value = 90
+
+[node name="PostFx" type="CheckButton" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 880.0
+offset_top = 296.0
+offset_right = 1130.0
+offset_bottom = 328.0
+text = "Vignette"
+focus_mode = 0
+button_pressed = true
+
+[node name="ShakeLabel" type="Label" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 460.0
+offset_top = 320.0
+offset_right = 960.0
+offset_bottom = 342.0
+text = "Screen shake"
+theme_type_variation = &"LabelMuted"
+
+[node name="InvertY" type="CheckButton" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 880.0
+offset_top = 334.0
+offset_right = 1130.0
+offset_bottom = 366.0
+text = "Invert mouse Y"
+focus_mode = 0
+
+[node name="Shake" type="HSlider" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 460.0
+offset_top = 346.0
+offset_right = 860.0
+offset_bottom = 366.0
+min_value = 0
+max_value = 1.5
+step = 0.05
+value = 1
+
+[node name="VolumeLabel" type="Label" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 460.0
+offset_top = 370.0
+offset_right = 960.0
+offset_bottom = 392.0
+text = "Master volume"
+theme_type_variation = &"LabelMuted"
+
+[node name="Volume" type="HSlider" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 460.0
+offset_top = 396.0
+offset_right = 860.0
+offset_bottom = 416.0
+min_value = 0
+max_value = 1
+step = 0.01
+value = 0.85
+
+[node name="MusicLabel" type="Label" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 460.0
+offset_top = 424.0
+offset_right = 960.0
+offset_bottom = 446.0
+text = "Music volume"
+theme_type_variation = &"LabelMuted"
+
+[node name="Music" type="HSlider" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 460.0
+offset_top = 450.0
+offset_right = 860.0
+offset_bottom = 470.0
+min_value = 0
+max_value = 1
+step = 0.01
+value = 0.8
+
+[node name="SfxLabel" type="Label" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 460.0
+offset_top = 478.0
+offset_right = 960.0
+offset_bottom = 500.0
+text = "Effects volume"
+theme_type_variation = &"LabelMuted"
+
+[node name="Sfx" type="HSlider" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 460.0
+offset_top = 504.0
+offset_right = 860.0
+offset_bottom = 524.0
+min_value = 0
+max_value = 1
+step = 0.01
+value = 0.9
+
+[node name="Gore" type="CheckButton" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 460.0
+offset_top = 534.0
+offset_right = 640.0
+offset_bottom = 564.0
+text = "Gore and blood"
+focus_mode = 0
+button_pressed = true
+
+[node name="SeedLabel" type="Label" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 460.0
+offset_top = 576.0
+offset_right = 960.0
+offset_bottom = 598.0
+text = "Seed (blank = random)"
+theme_type_variation = &"LabelMuted"
+
+[node name="SeedEdit" type="LineEdit" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 460.0
+offset_top = 602.0
+offset_right = 860.0
+offset_bottom = 630.0
+
+[node name="BackButton" type="Button" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 460.0
+offset_top = 642.0
+offset_right = 620.0
+offset_bottom = 680.0
+text = "BACK"
+focus_mode = 0
+
+[node name="GraphicsHeading" type="Label" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 880.0
+offset_top = 374.0
+offset_right = 1180.0
+offset_bottom = 394.0
+theme_type_variation = &"MonoSmall"
+theme_override_colors/font_color = Color(1, 0.701961, 0.278431, 1)
+text = "GRAPHICS"
+
+[node name="QualityLabel" type="Label" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 880.0
+offset_top = 396.0
+offset_right = 1180.0
+offset_bottom = 416.0
+theme_type_variation = &"LabelMuted"
+text = "Quality"
+
+[node name="Quality" type="OptionButton" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 880.0
+offset_top = 416.0
+offset_right = 1180.0
+offset_bottom = 446.0
+focus_mode = 0
+
+[node name="DisplayLabel" type="Label" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 880.0
+offset_top = 450.0
+offset_right = 1180.0
+offset_bottom = 470.0
+theme_type_variation = &"LabelMuted"
+text = "Display mode"
+
+[node name="Display" type="OptionButton" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 880.0
+offset_top = 470.0
+offset_right = 1180.0
+offset_bottom = 500.0
+focus_mode = 0
+
+[node name="ResolutionLabel" type="Label" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 880.0
+offset_top = 504.0
+offset_right = 1180.0
+offset_bottom = 524.0
+theme_type_variation = &"LabelMuted"
+text = "Resolution"
+
+[node name="Resolution" type="OptionButton" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 880.0
+offset_top = 524.0
+offset_right = 1180.0
+offset_bottom = 554.0
+focus_mode = 0
+
+[node name="AaLabel" type="Label" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 880.0
+offset_top = 558.0
+offset_right = 1180.0
+offset_bottom = 578.0
+theme_type_variation = &"LabelMuted"
+text = "Anti-aliasing"
+
+[node name="Aa" type="OptionButton" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 880.0
+offset_top = 578.0
+offset_right = 1180.0
+offset_bottom = 608.0
+focus_mode = 0
+
+[node name="FrameLimitLabel" type="Label" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 880.0
+offset_top = 612.0
+offset_right = 1180.0
+offset_bottom = 632.0
+theme_type_variation = &"LabelMuted"
+text = "Frame limit"
+
+[node name="FrameLimitValue" type="Label" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 880.0
+offset_top = 612.0
+offset_right = 1180.0
+offset_bottom = 632.0
+theme_type_variation = &"MonoSmall"
+theme_override_colors/font_color = Color(1, 0.701961, 0.278431, 1)
+text = "83 fps"
+horizontal_alignment = 2
+
+[node name="FrameLimit" type="HSlider" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 880.0
+offset_top = 632.0
+offset_right = 1180.0
+offset_bottom = 652.0
+min_value = 40.0
+max_value = 251.0
+step = 1.0
+value = 83.0
+
+[node name="VSync" type="CheckButton" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 880.0
+offset_top = 656.0
+offset_right = 1130.0
+offset_bottom = 686.0
+text = "VSync"
+focus_mode = 0
+button_pressed = true
+
+[node name="GraphicsHint" type="Label" parent="SettingsPanel"]
+layout_mode = 0
+offset_left = 880.0
+offset_top = 690.0
+offset_right = 1180.0
+offset_bottom = 708.0
+theme_type_variation = &"MonoSmall"
+theme_override_colors/font_color = Color(0.4, 0.46, 0.52, 1)
+text = "Borderless for a true 1080p canvas"
+
+[node name="MeltRim" type="ColorRect" parent="."]
+material = SubResource("mat_melt_rim")
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(1, 1, 1, 1)

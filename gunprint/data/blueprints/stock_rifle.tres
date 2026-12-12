@@ -1,0 +1,7 @@
+[gd_resource type="Resource" script_class="BlueprintDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/blueprint_def.gd" id="1_5ef2d"]
+
+[resource]
+script = ExtResource("1_5ef2d")
+part_id = &"stock_rifle"

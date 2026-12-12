@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="EnemyDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resource_defs/enemy_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = &"boss_stone"
+display_name = "The Warden"
+role = "Challenger"
+max_health = 420
+speed = 3.0
+damage = 22
+attack_range = 4.0
+windup = 0.7
+recover = 1.0
+ranged = true
+body_color = Color(0.38, 0.3, 0.34, 1)
+eye_color = Color(1, 0.3, 0.25, 1)
+body_size = Vector3(2.1, 3.4, 2.1)
+boss_volley_count = 3
+boss_volley_spread_degrees = 12.0
+boss_volley_speed = 12.0
+boss_volley_damage_scale = 0.55
+boss_radial_count = 8
+boss_radial_phase_two_count = 12
+boss_radial_speed = 10.5
+boss_radial_damage_scale = 0.42
+boss_radial_origin_height = 2.0
+boss_slam_radius = 6.5
+boss_slam_cooldown = 4.0
+boss_slam_damage_scale = 1.2
+boss_radial_gap = 1
+boss_volley_origin_height = 2.2
+boss_volley_target_height = 1.0
+boss_phase_two_speed_scale = 1.35
+boss_phase_two_windup = 0.5
+boss_phase_two_recover = 0.7
+boss_phase_two_range = 6.0
+model_scale = 1.08
+model_offset_y = 0.2
+tier = 2
+ammo_drop = 40
+is_boss = true
+boss_zone = 0
+boss_style = &"fan"
+armor = 10
+stagger_resistance = 0.8
+stagger_time = 0.5
+burn_tick_seconds = 0.5

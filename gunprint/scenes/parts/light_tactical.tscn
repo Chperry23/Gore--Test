@@ -1,0 +1,47 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/guns/polygonal/parts/flashlight_1.glb" id="1_model"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="2_dark"]
+
+[sub_resource type="StandardMaterial3D" id="LensMat"]
+shading_mode = 0
+albedo_color = Color(1, 0.95, 0.8, 1)
+emission_enabled = true
+emission = Color(1, 0.92, 0.72, 1)
+emission_energy_multiplier = 3.0
+
+[sub_resource type="CylinderMesh" id="Lens"]
+material = SubResource("LensMat")
+top_radius = 0.019
+bottom_radius = 0.019
+height = 0.006
+radial_segments = 12
+rings = 1
+
+[sub_resource type="BoxMesh" id="RailBlock"]
+material = ExtResource("2_dark")
+size = Vector3(0.034, 0.01, 0.024)
+
+[node name="light_tactical" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+rotation_degrees = Vector3(0, 90, 0)
+scale = Vector3(0.2018, 0.2018, 0.2018)
+
+[node name="RailBlock" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.0252, 0)
+mesh = SubResource("RailBlock")
+
+[node name="Lens" type="MeshInstance3D" parent="."]
+position = Vector3(0.053, 0.012, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("Lens")
+
+[node name="Lamp" type="SpotLight3D" parent="."]
+position = Vector3(0.048, 0.012, 0)
+rotation_degrees = Vector3(0, -90, 0)
+light_color = Color(1, 0.93, 0.8, 1)
+light_energy = 4.0
+spot_range = 14.0
+spot_angle = 32.0
+shadow_enabled = false

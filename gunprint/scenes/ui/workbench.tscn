@@ -1,0 +1,338 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://game/ui/workbench.gd" id="1_bench"]
+[ext_resource type="Theme" path="res://assets/ui/theme.tres" id="2_theme"]
+[ext_resource type="Script" path="res://game/ui/grid_canvas.gd" id="3_grid"]
+[ext_resource type="Script" path="res://game/ui/bench_stage.gd" id="4_stage"]
+[ext_resource type="Texture2D" path="res://assets/icons/printer.svg" id="5_printer"]
+
+[sub_resource type="Environment" id="Env_stage"]
+background_mode = 1
+background_color = Color(0.028, 0.032, 0.04, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.62, 0.7, 0.82, 1)
+ambient_light_energy = 0.5
+tonemap_mode = 2
+ssao_enabled = true
+ssao_radius = 0.6
+ssao_intensity = 1.4
+
+[node name="Workbench" type="Control"]
+theme = ExtResource("2_theme")
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+script = ExtResource("1_bench")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.03, 0.035, 0.045, 0.98)
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 12
+
+[node name="Layout" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Header" type="HBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="IconTitle" type="TextureRect" parent="Margin/Layout/Header"]
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("5_printer")
+expand_mode = 1
+stretch_mode = 5
+modulate = Color(0.62, 0.7, 0.78, 1)
+
+[node name="Title" type="Label" parent="Margin/Layout/Header"]
+theme_type_variation = &"DisplayM"
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 0.95, 1, 1)
+text = "BENCH"
+
+[node name="Subtitle" type="Label" parent="Margin/Layout/Header"]
+theme_type_variation = &"Subtitle"
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.6, 0.7, 0.75, 1)
+text = ""
+clip_text = true
+
+[node name="Body" type="HBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 18
+
+[node name="Catalog" type="VBoxContainer" parent="Margin/Layout/Body"]
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="PaletteLabel" type="Label" parent="Margin/Layout/Body/Catalog"]
+theme_type_variation = &"Caption"
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.65, 0.7, 1)
+text = "ATTACHMENTS   click to select"
+
+[node name="PaletteScroll" type="ScrollContainer" parent="Margin/Layout/Body/Catalog"]
+custom_minimum_size = Vector2(0, 120)
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Palette" type="VBoxContainer" parent="Margin/Layout/Body/Catalog/PaletteScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="PresetHint" type="Label" parent="Margin/Layout/Body/Catalog"]
+theme_type_variation = &"Caption"
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.65, 0.7, 1)
+text = "PRESETS   click load / right-click save"
+
+[node name="Preset1" type="Button" parent="Margin/Layout/Body/Catalog"]
+layout_mode = 2
+focus_mode = 0
+clip_text = true
+text = "P1  empty"
+
+[node name="Preset2" type="Button" parent="Margin/Layout/Body/Catalog"]
+layout_mode = 2
+focus_mode = 0
+clip_text = true
+text = "P2  empty"
+
+[node name="Preset3" type="Button" parent="Margin/Layout/Body/Catalog"]
+layout_mode = 2
+focus_mode = 0
+clip_text = true
+text = "P3  empty"
+
+[node name="MirrorCheck" type="CheckButton" parent="Margin/Layout/Body/Catalog"]
+layout_mode = 2
+focus_mode = 0
+button_pressed = true
+tooltip_text = "New parts mount on the gun's left/depth side instead of the right."
+text = "Mirror to left side"
+
+[node name="Main" type="VBoxContainer" parent="Margin/Layout/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 5
+
+[node name="StageHeader" type="HBoxContainer" parent="Margin/Layout/Body/Main"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="StageLabel" type="Label" parent="Margin/Layout/Body/Main/StageHeader"]
+theme_type_variation = &"Caption"
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.65, 0.7, 1)
+text = "WEAPON DISPLAY"
+
+[node name="StageHint" type="Label" parent="Margin/Layout/Body/Main/StageHeader"]
+theme_type_variation = &"MonoSmall"
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.45, 0.55, 0.62, 1)
+text = "DRAG TO ROTATE   WHEEL TO ZOOM   R RESET"
+clip_text = true
+
+[node name="ResetButton" type="Button" parent="Margin/Layout/Body/Main/StageHeader"]
+layout_mode = 2
+focus_mode = 0
+text = "Reset view"
+
+[node name="Stage" type="Control" parent="Margin/Layout/Body/Main"]
+custom_minimum_size = Vector2(240, 260)
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+script = ExtResource("4_stage")
+
+[node name="ViewportContainer" type="SubViewportContainer" parent="Margin/Layout/Body/Main/Stage"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+stretch = true
+stretch_shrink = 1
+mouse_filter = 2
+
+[node name="SubViewport" type="SubViewport" parent="Margin/Layout/Body/Main/Stage/ViewportContainer"]
+handle_input_locally = false
+size = Vector2i(640, 360)
+render_target_update_mode = 2
+own_world_3d = true
+
+[node name="World" type="Node3D" parent="Margin/Layout/Body/Main/Stage/ViewportContainer/SubViewport"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="Margin/Layout/Body/Main/Stage/ViewportContainer/SubViewport"]
+environment = SubResource("Env_stage")
+
+[node name="Turntable" type="Node3D" parent="Margin/Layout/Body/Main/Stage/ViewportContainer/SubViewport/World"]
+
+[node name="Pitch" type="Node3D" parent="Margin/Layout/Body/Main/Stage/ViewportContainer/SubViewport/World/Turntable"]
+
+[node name="Gun" type="Node3D" parent="Margin/Layout/Body/Main/Stage/ViewportContainer/SubViewport/World/Turntable/Pitch"]
+
+[node name="Camera" type="Camera3D" parent="Margin/Layout/Body/Main/Stage/ViewportContainer/SubViewport"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1.2)
+fov = 33.0
+near = 0.01
+far = 100.0
+current = true
+
+[node name="Key" type="DirectionalLight3D" parent="Margin/Layout/Body/Main/Stage/ViewportContainer/SubViewport"]
+rotation_degrees = Vector3(-45, -32, 0)
+light_energy = 1.15
+shadow_enabled = true
+
+[node name="Fill" type="OmniLight3D" parent="Margin/Layout/Body/Main/Stage/ViewportContainer/SubViewport"]
+position = Vector3(-0.7, 0.4, 0.9)
+light_color = Color(1, 0.86, 0.7, 1)
+light_energy = 0.55
+omni_range = 6.0
+
+[node name="Rim" type="DirectionalLight3D" parent="Margin/Layout/Body/Main/Stage/ViewportContainer/SubViewport"]
+rotation_degrees = Vector3(-12, 148, 0)
+light_color = Color(0.55, 0.72, 1, 1)
+light_energy = 0.9
+
+[node name="Input" type="Control" parent="Margin/Layout/Body/Main/Stage"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="Bed" type="VBoxContainer" parent="Margin/Layout/Body/Main"]
+custom_minimum_size = Vector2(0, 290)
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 4
+
+[node name="NameLabel" type="Label" parent="Margin/Layout/Body/Main/Bed"]
+theme_type_variation = &"Caption"
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.65, 0.7, 1)
+text = "GUN NAME"
+
+[node name="NameRow" type="HBoxContainer" parent="Margin/Layout/Body/Main/Bed"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="NameEdit" type="LineEdit" parent="Margin/Layout/Body/Main/Bed/NameRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_length = 28
+placeholder_text = "Name this build"
+
+[node name="AutoNameButton" type="Button" parent="Margin/Layout/Body/Main/Bed/NameRow"]
+layout_mode = 2
+focus_mode = 0
+text = "Auto-name"
+
+[node name="Grid" type="Control" parent="Margin/Layout/Body/Main/Bed"]
+custom_minimum_size = Vector2(240, 160)
+layout_mode = 2
+size_flags_vertical = 3
+script = ExtResource("3_grid")
+
+[node name="Errors" type="Label" parent="Margin/Layout/Body/Main/Bed"]
+custom_minimum_size = Vector2(0, 26)
+theme_type_variation = &"MonoSmall"
+layout_mode = 2
+theme_override_font_sizes/font_size = 10
+text = ""
+autowrap_mode = 3
+
+[node name="Message" type="Label" parent="Margin/Layout/Body/Main/Bed"]
+custom_minimum_size = Vector2(0, 16)
+theme_type_variation = &"Subtitle"
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.85, 0.5, 1)
+text = ""
+clip_text = true
+
+[node name="Actions" type="HBoxContainer" parent="Margin/Layout/Body/Main/Bed"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="PrintButton" type="Button" parent="Margin/Layout/Body/Main/Bed/Actions"]
+layout_mode = 2
+focus_mode = 0
+theme_type_variation = &"PrimaryButton"
+text = "Print & equip"
+
+[node name="ClearButton" type="Button" parent="Margin/Layout/Body/Main/Bed/Actions"]
+layout_mode = 2
+focus_mode = 0
+text = "Clear build"
+
+[node name="Side" type="VBoxContainer" parent="Margin/Layout/Body"]
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="FilamentButton" type="Button" parent="Margin/Layout/Body/Side"]
+layout_mode = 2
+focus_mode = 0
+clip_text = true
+text = "Filament"
+
+[node name="StatsPanel" type="PanelContainer" parent="Margin/Layout/Body/Side"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Stats" type="Label" parent="Margin/Layout/Body/Side/StatsPanel"]
+theme_type_variation = &"MonoSmall"
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(0.82, 0.87, 0.92, 1)
+autowrap_mode = 3
+text = "BUILD"
+
+[node name="CloseButton" type="Button" parent="Margin/Layout/Body/Side"]
+layout_mode = 2
+focus_mode = 0
+text = "Close"
+
+[node name="Hint" type="Label" parent="Margin/Layout"]
+theme_type_variation = &"MonoSmall"
+layout_mode = 2
+theme_override_font_sizes/font_size = 10
+theme_override_colors/font_color = Color(0.45, 0.53, 0.6, 1)
+text = "Left click to place   Right click to remove   Esc to close   Drag the display to orbit   L / R badge = depth side"
+clip_text = true

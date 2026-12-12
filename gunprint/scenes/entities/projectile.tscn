@@ -1,0 +1,21 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/combat/projectile.gd" id="1_projectile"]
+[ext_resource type="PackedScene" path="res://assets/guns/polygonal/ammo/rifle_bullet_1.glb" id="2_bullet"]
+
+[node name="Projectile" type="Area3D"]
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+script = ExtResource("1_projectile")
+
+[node name="Tracer" type="Node3D" parent="."]
+
+[node name="Model" parent="Tracer" instance=ExtResource("2_bullet")]
+rotation_degrees = Vector3(0, 180, 0)
+scale = Vector3(0.085, 0.085, 0.085)
+
+[node name="Glow" type="OmniLight3D" parent="."]
+light_color = Color(1, 0.86, 0.55, 1)
+light_energy = 0.35
+omni_range = 1.2

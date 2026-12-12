@@ -1,0 +1,61 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_part"]
+[ext_resource type="PackedScene" path="res://scenes/parts/barrel_pistol_long.tscn" id="2_visual"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="3_mat"]
+
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+[sub_resource type="Resource" id="Mount_rear_0"]
+script = ExtResource("9_mount")
+id = &"rear"
+kind = 0
+position = Vector3(-0.095000, 0.000000, -0.000007)
+normal = Vector3(-1.000000, 0.000000, 0.000000)
+
+[sub_resource type="Resource" id="Mount_front_1"]
+script = ExtResource("9_mount")
+id = &"front"
+kind = 6
+position = Vector3(0.094000, 0.000000, -0.000007)
+normal = Vector3(1.000000, 0.000000, 0.000000)
+
+[sub_resource type="Resource" id="Mount_under_2"]
+script = ExtResource("9_mount")
+id = &"under"
+kind = 2
+position = Vector3(-0.000409, -0.019642, -0.000007)
+normal = Vector3(0.000000, -1.000000, 0.000000)
+accepts = Array[StringName]([&"underbarrel", &"magwell", &"grip"])
+
+[sub_resource type="Resource" id="Mount_top_3"]
+script = ExtResource("9_mount")
+id = &"top"
+kind = 1
+position = Vector3(-0.000409, 0.019870, -0.000007)
+normal = Vector3(0.000000, 1.000000, 0.000000)
+
+[resource]
+script = ExtResource("1_part")
+visual_scene = ExtResource("2_visual")
+visual_material = ExtResource("3_mat")
+authored_fit = true
+overhang_up_m = 0.06
+overhang_down_m = 0.06
+id = &"barrel_pistol_long"
+cell_label = "10mm"
+display_name = "10mm Barrel"
+part_class = 2
+description = "A pistol tube with a little more dwell than the starter."
+footprint = Vector2i(4, 1)
+connect_faces = 8
+ammo_family = &"pistol"
+caliber = &"10mm"
+stat_mods = {
+"damage": 3.0,
+"velocity": 0.3,
+"spread": -0.1,
+}
+mirrorable = true
+mass_kg = 0.28
+poly_budget = 430
+mounts = [SubResource("Mount_rear_0"), SubResource("Mount_front_1"), SubResource("Mount_under_2"), SubResource("Mount_top_3")]

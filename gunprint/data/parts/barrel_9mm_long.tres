@@ -1,0 +1,66 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_qsm3s"]
+[ext_resource type="PackedScene" path="res://scenes/parts/barrel_9mm_long.tscn" id="2_visual"]
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+
+[sub_resource type="Resource" id="Mount_rear_0"]
+script = ExtResource("9_mount")
+id = &"rear"
+kind = 0
+position = Vector3(-0.115, 0.002, 0)
+normal = Vector3(-1, 0, 0)
+
+[sub_resource type="Resource" id="Mount_front_1"]
+script = ExtResource("9_mount")
+id = &"front"
+kind = 6
+position = Vector3(0.118, 0.002, 0)
+normal = Vector3(1, 0, 0)
+
+[sub_resource type="Resource" id="Mount_under_2"]
+script = ExtResource("9_mount")
+id = &"under"
+kind = 2
+position = Vector3(-0.01925, -0.0155, 0)
+normal = Vector3(0, -1, 0)
+accepts = Array[StringName]([&"underbarrel", &"magwell", &"grip"])
+
+[sub_resource type="Resource" id="Mount_top_3"]
+script = ExtResource("9_mount")
+id = &"top"
+position = Vector3(-0.01925, 0.020329, 0)
+normal = Vector3(0, 1, 0)
+
+[resource]
+script = ExtResource("1_qsm3s")
+id = &"barrel_9mm_long"
+display_name = "9mm Barrel (Long)"
+cell_label = "9mm Long"
+part_class = 2
+description = "Reaches out. Slower to bring around, and it shows."
+footprint = Vector2i(5, 1)
+connect_faces = 8
+caliber = &"9mm"
+stat_mods = {
+"damage": 4.0,
+"handling": -0.12,
+"spread": -0.15,
+"velocity": 0.35
+}
+mounts = Array[ExtResource("9_mount")]([SubResource("Mount_rear_0"), SubResource("Mount_front_1"), SubResource("Mount_under_2"), SubResource("Mount_top_3")])
+falloff_start_m = 20.0
+falloff_end_m = 48.0
+falloff_min = 0.7
+penetration = 6.0
+burn_dps = 0.8
+burn_seconds = 2.0
+stagger_force = 2.5
+mass_kg = 0.4
+poly_budget = 240
+visual_scene = ExtResource("2_visual")
+authored_fit = true
+overhang_down_m = 0.06
+overhang_up_m = 0.06
+overhang_back_m = 0.052
+visual_offset = Vector3(-0.015000001, 0, 0)

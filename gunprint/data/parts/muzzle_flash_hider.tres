@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_fh"]
+[ext_resource type="PackedScene" path="res://scenes/parts/muzzle_flash_hider.tscn" id="2_fh"]
+
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+[sub_resource type="Resource" id="Mount_rear_0"]
+script = ExtResource("9_mount")
+id = &"rear"
+kind = 6
+position = Vector3(-0.025000, 0.003000, 0.000000)
+normal = Vector3(-1.000000, 0.000000, 0.000000)
+
+[resource]
+script = ExtResource("1_fh")
+visual_scene = ExtResource("2_fh")
+authored_fit = true
+overhang_up_m = 0.06
+overhang_down_m = 0.06
+id = &"muzzle_flash_hider"
+cell_label = "Hider"
+display_name = "Flash Hider"
+part_class = 6
+description = "Slotted prongs break up the flash. Cheaper than a can."
+footprint = Vector2i(1, 1)
+connect_faces = 8
+stat_mods = {
+"spread": -0.05,
+"recoil": -0.02,
+"handling": 0.01
+}
+mirrorable = true
+mass_kg = 0.06
+poly_budget = 220
+mounts = [SubResource("Mount_rear_0")]

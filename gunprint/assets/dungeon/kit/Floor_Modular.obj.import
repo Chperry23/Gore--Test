@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://b5pyk2e504td0"
+path="res://.godot/imported/Floor_Modular.obj-305e905ae47020cc8de8853965e81add.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Floor_Modular.obj-305e905ae47020cc8de8853965e81add.mesh"]
+
+source_file="res://assets/dungeon/kit/Floor_Modular.obj"
+dest_files=["res://.godot/imported/Floor_Modular.obj-305e905ae47020cc8de8853965e81add.mesh", "res://.godot/imported/Floor_Modular.obj-305e905ae47020cc8de8853965e81add.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

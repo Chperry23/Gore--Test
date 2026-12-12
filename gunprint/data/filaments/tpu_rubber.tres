@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="FilamentDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/filament_def.gd" id="1_n87wf"]
+
+[resource]
+script = ExtResource("1_n87wf")
+id = &"tpu_rubber"
+display_name = "Rubberised TPU"
+description = "Soaks recoil, slumps when it warms up."
+strength = 0.35
+heat = 0.2
+flex = 0.95
+print_seconds_per_cell = 2.6
+failure_chance = 0.1
+tint = Color(0.22, 0.3, 0.26, 1)

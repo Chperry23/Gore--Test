@@ -1,0 +1,18 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/enemies/boss.gd" id="1_boss"]
+
+[sub_resource type="CapsuleShape3D" id="shape_boss"]
+radius = 0.945
+height = 3.4
+
+[node name="Boss" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("1_boss")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+position = Vector3(0, 1.7, 0)
+shape = SubResource("shape_boss")
+
+[node name="Visual" type="Node3D" parent="."]

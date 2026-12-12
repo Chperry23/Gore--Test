@@ -1,0 +1,36 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_part"]
+[ext_resource type="PackedScene" path="res://scenes/parts/feed_revolver.tscn" id="2_visual"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="3_mat"]
+
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+[sub_resource type="Resource" id="Mount_top_0"]
+script = ExtResource("9_mount")
+id = &"top"
+kind = 3
+position = Vector3(0.002500, 0.011183, 0.000000)
+normal = Vector3(0.000000, 1.000000, 0.000000)
+
+[resource]
+script = ExtResource("1_part")
+visual_scene = ExtResource("2_visual")
+visual_material = ExtResource("3_mat")
+authored_fit = true
+id = &"feed_revolver"
+cell_label = "Cylinder"
+display_name = "Revolver Cylinder"
+part_class = 5
+description = "Six fat chambers and a hinge. A slow reload with a very honest click."
+overhang_up_m = 0.010
+footprint = Vector2i(2, 1)
+connect_faces = 1
+ammo_family = &"pistol"
+stat_mods = {
+"capacity": 6.0,
+"reload": 0.35,
+}
+mirrorable = true
+mass_kg = 0.12
+poly_budget = 1000
+mounts = [SubResource("Mount_top_0")]

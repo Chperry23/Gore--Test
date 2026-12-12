@@ -1,0 +1,18 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/guns/polygonal/parts/sight_2.glb" id="1_model"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="2_dark"]
+
+[sub_resource type="BoxMesh" id="RailClamp"]
+material = ExtResource("2_dark")
+size = Vector3(0.032, 0.008, 0.026)
+
+[node name="sight_pack_2" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+rotation_degrees = Vector3(0, 90, 0)
+scale = Vector3(0.1313, 0.1313, 0.1313)
+
+[node name="RailClamp" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.0041, 0)
+mesh = SubResource("RailClamp")

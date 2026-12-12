@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="BlueprintDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/blueprint_def.gd" id="1_7e81u"]
+
+[resource]
+script = ExtResource("1_7e81u")
+part_id = &"fire_control_auto"
+zone = &"forge"
+
+unlocked_by_default = true

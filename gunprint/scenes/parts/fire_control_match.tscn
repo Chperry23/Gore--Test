@@ -1,0 +1,79 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="Mat_body"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="Mat_dark"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_accent.tres" id="Mat_accent"]
+
+[sub_resource type="BoxMesh" id="Housing"]
+material = ExtResource("Mat_body")
+size = Vector3(0.032, 0.018, 0.028)
+
+[sub_resource type="BoxMesh" id="GuardFront"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.004, 0.03, 0.022)
+
+[sub_resource type="BoxMesh" id="GuardBottom"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.036, 0.004, 0.022)
+
+[sub_resource type="BoxMesh" id="GuardRear"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.005, 0.022, 0.022)
+
+[sub_resource type="BoxMesh" id="Trigger"]
+material = ExtResource("Mat_body")
+size = Vector3(0.005, 0.019, 0.008)
+
+[sub_resource type="CylinderMesh" id="Selector"]
+material = ExtResource("Mat_dark")
+top_radius = 0.006
+bottom_radius = 0.006
+height = 0.01
+radial_segments = 12
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Pin"]
+material = ExtResource("Mat_dark")
+top_radius = 0.0035
+bottom_radius = 0.0035
+height = 0.004
+radial_segments = 10
+rings = 1
+
+[node name="fire_control_match" type="Node3D"]
+
+[node name="Housing" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.0147, 0)
+mesh = SubResource("Housing")
+
+[node name="GuardFront" type="MeshInstance3D" parent="."]
+position = Vector3(0.016, -0.01, 0)
+mesh = SubResource("GuardFront")
+
+[node name="GuardBottom" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.023, 0)
+mesh = SubResource("GuardBottom")
+
+[node name="GuardRear" type="MeshInstance3D" parent="."]
+position = Vector3(-0.016, -0.012, 0)
+mesh = SubResource("GuardRear")
+
+[node name="Trigger" type="MeshInstance3D" parent="."]
+position = Vector3(-0.001, -0.005, 0)
+rotation_degrees = Vector3(0, 0, 6)
+mesh = SubResource("Trigger")
+
+[node name="Selector" type="MeshInstance3D" parent="."]
+position = Vector3(-0.014, 0.006, 0.016)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Selector")
+
+[node name="PinA" type="MeshInstance3D" parent="."]
+position = Vector3(0.008, 0.008, 0.0145)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Pin")
+
+[node name="PinB" type="MeshInstance3D" parent="."]
+position = Vector3(-0.010, 0.008, 0.0145)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Pin")

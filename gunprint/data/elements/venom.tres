@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="ElementDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://resource_defs/element_def.gd" id="1_def"]
+[ext_resource type="PackedScene" path="res://assets/keys/Briarwake.glb" id="2_key"]
+
+[resource]
+script = ExtResource("1_def")
+id = &"venom"
+display_name = "Venom"
+tint = Color(0.45, 0.85, 0.2, 1)
+tint_strength = 0.4
+glow_color = Color(0.5, 1, 0.2, 1)
+rim_energy = 1.1
+skin_pattern = 4
+blood_color = Color(0.4, 1, 0.12, 1)
+blood_glow = 2.0
+particle_color = Color(0.55, 1, 0.25, 1)
+particle_gravity = -1.6
+particle_speed = 0.2
+particle_amount = 16
+particle_size = 0.07
+light_color = Color(0.45, 1, 0.3, 1)
+light_energy = 1.1
+on_hit = "poison"
+on_hit_strength = 3.0
+on_hit_seconds = 5.0
+on_death = "pool"
+on_death_damage = 4.0
+on_death_radius = 2.2
+key_name = "Briarwake"
+key_scene = ExtResource("2_key")

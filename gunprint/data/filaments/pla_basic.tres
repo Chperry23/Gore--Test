@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="FilamentDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/filament_def.gd" id="1_uranh"]
+
+[resource]
+script = ExtResource("1_uranh")
+id = &"pla_basic"
+display_name = "Basic PLA"
+description = "Cheap and everywhere. Cracks when it gets hot."
+strength = 0.45
+heat = 0.3
+flex = 0.35
+cost_per_cell = 1
+print_seconds_per_cell = 1.2
+failure_chance = 0.02
+tint = Color(0.85, 0.85, 0.82, 1)

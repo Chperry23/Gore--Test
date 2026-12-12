@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/enemy_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = &"thrall"
+display_name = "Thrall"
+role = "Smasher"
+max_health = 27.0
+speed = 3.5
+damage = 12.0
+attack_range = 1.9
+windup = 0.35
+recover = 0.75
+ranged = false
+body_color = Color(0.6, 0.28, 0.26, 1)
+eye_color = Color(1, 0.45, 0.25, 1)
+body_size = Vector3(0.85, 1.45, 0.85)
+model_scale = 0.42
+tier = 0
+ammo_drop = 8

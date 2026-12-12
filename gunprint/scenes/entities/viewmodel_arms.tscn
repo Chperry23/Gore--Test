@@ -1,0 +1,360 @@
+[gd_scene load_steps=19 format=3]
+
+[ext_resource type="Script" path="res://game/player/viewmodel_arms.gd" id="1_arms"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_glove"]
+albedo_color = Color(0.42, 0.45, 0.5, 1)
+metallic = 0.06
+roughness = 0.6
+
+[sub_resource type="StandardMaterial3D" id="Mat_sleeve"]
+albedo_color = Color(0.23, 0.26, 0.3, 1)
+metallic = 0.22
+roughness = 0.52
+
+[sub_resource type="StandardMaterial3D" id="Mat_accent"]
+albedo_color = Color(0.86, 0.46, 0.14, 1)
+metallic = 0.2
+roughness = 0.48
+emission_enabled = true
+emission = Color(0.8, 0.32, 0.08, 1)
+emission_energy_multiplier = 0.18
+
+[sub_resource type="StandardMaterial3D" id="Mat_armor"]
+albedo_color = Color(0.46, 0.51, 0.57, 1)
+metallic = 0.42
+roughness = 0.42
+
+[sub_resource type="CylinderMesh" id="Bracer_right"]
+material = SubResource("Mat_armor")
+top_radius = 0.026
+bottom_radius = 0.026
+height = 0.14
+radial_segments = 8
+
+[sub_resource type="CylinderMesh" id="Bracer_left"]
+material = SubResource("Mat_armor")
+top_radius = 0.026
+bottom_radius = 0.026
+height = 0.16
+radial_segments = 8
+
+[sub_resource type="CapsuleMesh" id="Capsule_right"]
+material = SubResource("Mat_sleeve")
+radius = 0.024
+height = 0.3639
+radial_segments = 8
+rings = 2
+
+[sub_resource type="CapsuleMesh" id="Capsule_left"]
+material = SubResource("Mat_sleeve")
+radius = 0.024
+height = 0.5096
+radial_segments = 8
+rings = 2
+
+[sub_resource type="CylinderMesh" id="Cuff_right"]
+material = SubResource("Mat_glove")
+top_radius = 0.024
+bottom_radius = 0.022
+height = 0.045
+radial_segments = 8
+
+[sub_resource type="CylinderMesh" id="Cuff_left"]
+material = SubResource("Mat_glove")
+top_radius = 0.024
+bottom_radius = 0.022
+height = 0.045
+radial_segments = 8
+
+[sub_resource type="CylinderMesh" id="Band_right"]
+material = SubResource("Mat_accent")
+top_radius = 0.027
+bottom_radius = 0.027
+height = 0.024
+radial_segments = 8
+
+[sub_resource type="CylinderMesh" id="Band_left"]
+material = SubResource("Mat_accent")
+top_radius = 0.027
+bottom_radius = 0.027
+height = 0.024
+radial_segments = 8
+
+[sub_resource type="BoxMesh" id="Palm_right"]
+material = SubResource("Mat_glove")
+size = Vector3(0.075, 0.084, 0.096)
+
+[sub_resource type="BoxMesh" id="Palm_left"]
+material = SubResource("Mat_glove")
+size = Vector3(0.092, 0.05, 0.118)
+
+[sub_resource type="BoxMesh" id="Back_right"]
+material = SubResource("Mat_glove")
+size = Vector3(0.06, 0.072, 0.018)
+
+[sub_resource type="BoxMesh" id="HandPlate"]
+material = SubResource("Mat_armor")
+size = Vector3(0.072, 0.02, 0.058)
+
+[sub_resource type="BoxMesh" id="PlateStripe"]
+material = SubResource("Mat_accent")
+size = Vector3(0.05, 0.008, 0.012)
+
+[sub_resource type="BoxMesh" id="Knuckle"]
+material = SubResource("Mat_accent")
+size = Vector3(0.05, 0.014, 0.014)
+
+[sub_resource type="BoxMesh" id="Finger_right"]
+material = SubResource("Mat_glove")
+size = Vector3(0.024, 0.03, 0.06)
+
+[sub_resource type="BoxMesh" id="Finger_left"]
+material = SubResource("Mat_glove")
+size = Vector3(0.022, 0.068, 0.028)
+
+[sub_resource type="BoxMesh" id="Thumb_right"]
+material = SubResource("Mat_glove")
+size = Vector3(0.026, 0.072, 0.032)
+
+[sub_resource type="BoxMesh" id="Thumb_left"]
+material = SubResource("Mat_glove")
+size = Vector3(0.024, 0.062, 0.032)
+
+[sub_resource type="CylinderMesh" id="Rib_right"]
+material = SubResource("Mat_sleeve")
+top_radius = 0.026
+bottom_radius = 0.026
+height = 0.03
+radial_segments = 8
+
+[sub_resource type="CylinderMesh" id="Rib_left"]
+material = SubResource("Mat_sleeve")
+top_radius = 0.026
+bottom_radius = 0.026
+height = 0.03
+radial_segments = 8
+
+[sub_resource type="Animation" id="Anim_reload"]
+resource_name = "reload"
+length = 1.4
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("LeftArm:rotation_degrees")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.3, 0.62, 1.0, 1.4),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector3(0, 0, 0), Vector3(-15, 20, 0), Vector3(-25, 35, 0), Vector3(-8, 10, 0), Vector3(0, 0, 0)]
+}
+
+[sub_resource type="AnimationLibrary" id="Lib_arms"]
+_data = {
+&"reload": SubResource("Anim_reload")
+}
+
+[node name="ViewmodelArms" type="Node3D"]
+script = ExtResource("1_arms")
+
+[node name="RightArm" type="Node3D" parent="."]
+position = Vector3(0.185, -0.315, 0.2)
+
+[node name="Sleeve" type="MeshInstance3D" parent="RightArm"]
+transform = Transform3D(0.82219225, -0.4946848, -0.28157952, 0.56921005, 0.71454465, 0.40672594, 0, -0.4946848, 0.8690725, -0.09, 0.13, -0.09)
+cast_shadow = 0
+mesh = SubResource("Capsule_right")
+
+[node name="Band" type="MeshInstance3D" parent="RightArm"]
+transform = Transform3D(0.82219225, -0.4946848, -0.28157952, 0.56921005, 0.71454465, 0.40672594, 0, -0.4946848, 0.8690725, -0.1296, 0.1872, -0.1296)
+cast_shadow = 0
+mesh = SubResource("Band_right")
+
+
+[node name="Bracer" type="MeshInstance3D" parent="RightArm"]
+transform = Transform3D(0.82219225, -0.4946848, -0.28157952, 0.56921005, 0.71454465, 0.40672594, 0, -0.4946848, 0.8690725, -0.1044, 0.1508, -0.1044)
+cast_shadow = 0
+mesh = SubResource("Bracer_right")
+
+[node name="RibA" type="MeshInstance3D" parent="RightArm"]
+transform = Transform3D(0.82219225, -0.4946848, -0.28157952, 0.56921005, 0.71454465, 0.40672594, 0, -0.4946848, 0.8690725, -0.0576, 0.0832, -0.0576)
+cast_shadow = 0
+mesh = SubResource("Rib_right")
+
+[node name="RibB" type="MeshInstance3D" parent="RightArm"]
+transform = Transform3D(0.82219225, -0.4946848, -0.28157952, 0.56921005, 0.71454465, 0.40672594, 0, -0.4946848, 0.8690725, -0.1044, 0.1508, -0.1044)
+cast_shadow = 0
+mesh = SubResource("Rib_right")
+
+[node name="Cuff" type="MeshInstance3D" parent="RightArm"]
+transform = Transform3D(0.82219225, -0.4946848, -0.28157952, 0.56921005, 0.71454465, 0.40672594, 0, -0.4946848, 0.8690725, -0.1676329, 0.24213637, -0.1676329)
+cast_shadow = 0
+mesh = SubResource("Cuff_right")
+
+[node name="RightHand" type="Node3D" parent="RightArm"]
+position = Vector3(-0.18, 0.26, -0.18)
+
+[node name="Palm" type="MeshInstance3D" parent="RightArm/RightHand"]
+position = Vector3(0.004, -0.018, 0.004)
+rotation_degrees = Vector3(-8, 0, 0)
+cast_shadow = 0
+mesh = SubResource("Palm_right")
+
+[node name="HandPlate" type="MeshInstance3D" parent="RightArm/RightHand"]
+position = Vector3(0, 0.026, 0.018)
+cast_shadow = 0
+mesh = SubResource("HandPlate")
+
+[node name="PlateStripe" type="MeshInstance3D" parent="RightArm/RightHand"]
+position = Vector3(0, 0.038, 0.004)
+cast_shadow = 0
+mesh = SubResource("PlateStripe")
+
+[node name="BackPlate" type="MeshInstance3D" parent="RightArm/RightHand"]
+position = Vector3(0, 0.008, 0.058)
+rotation_degrees = Vector3(-8, 0, 0)
+cast_shadow = 0
+mesh = SubResource("Back_right")
+
+[node name="Knuckles" type="MeshInstance3D" parent="RightArm/RightHand"]
+position = Vector3(0, 0.026, 0.069)
+rotation_degrees = Vector3(-8, 0, 0)
+cast_shadow = 0
+mesh = SubResource("Knuckle")
+
+[node name="Thumb" type="MeshInstance3D" parent="RightArm/RightHand"]
+position = Vector3(0.042, 0.012, 0.028)
+rotation_degrees = Vector3(-20, 0, -32)
+cast_shadow = 0
+mesh = SubResource("Thumb_right")
+
+[node name="FingerA" type="MeshInstance3D" parent="RightArm/RightHand"]
+position = Vector3(-0.044, 0.012, -0.03)
+rotation_degrees = Vector3(0, -18, 14)
+cast_shadow = 0
+mesh = SubResource("Finger_right")
+
+[node name="FingerB" type="MeshInstance3D" parent="RightArm/RightHand"]
+position = Vector3(-0.047, -0.011, -0.032)
+rotation_degrees = Vector3(0, -18, 4)
+cast_shadow = 0
+mesh = SubResource("Finger_right")
+
+[node name="FingerC" type="MeshInstance3D" parent="RightArm/RightHand"]
+position = Vector3(-0.041, -0.034, -0.028)
+rotation_degrees = Vector3(0, -18, -8)
+cast_shadow = 0
+mesh = SubResource("Finger_right")
+
+[node name="LeftArm" type="Node3D" parent="."]
+position = Vector3(-0.38, -0.295, 0.159)
+
+[node name="Sleeve" type="MeshInstance3D" parent="LeftArm"]
+transform = Transform3D(0.5703958, 0.7064258, 0.41905996, -0.82137, 0.49057347, 0.29101387, 0, -0.5101964, 0.86005795, 0.18, 0.125, -0.13)
+cast_shadow = 0
+mesh = SubResource("Capsule_left")
+
+[node name="Band" type="MeshInstance3D" parent="LeftArm"]
+transform = Transform3D(0.5703958, 0.7064258, 0.41905996, -0.82137, 0.49057347, 0.29101387, 0, -0.5101964, 0.86005795, 0.2592, 0.18, -0.1872)
+cast_shadow = 0
+mesh = SubResource("Band_left")
+
+
+[node name="Bracer" type="MeshInstance3D" parent="LeftArm"]
+transform = Transform3D(0.5703958, 0.7064258, 0.41905996, -0.82137, 0.49057347, 0.29101387, 0, -0.5101964, 0.86005795, 0.2088, 0.145, -0.1508)
+cast_shadow = 0
+mesh = SubResource("Bracer_left")
+
+[node name="RibA" type="MeshInstance3D" parent="LeftArm"]
+transform = Transform3D(0.5703958, 0.7064258, 0.41905996, -0.82137, 0.49057347, 0.29101387, 0, -0.5101964, 0.86005795, 0.1152, 0.08, -0.0832)
+cast_shadow = 0
+mesh = SubResource("Rib_left")
+
+[node name="RibB" type="MeshInstance3D" parent="LeftArm"]
+transform = Transform3D(0.5703958, 0.7064258, 0.41905996, -0.82137, 0.49057347, 0.29101387, 0, -0.5101964, 0.86005795, 0.2088, 0.145, -0.1508)
+cast_shadow = 0
+mesh = SubResource("Rib_left")
+
+[node name="Cuff" type="MeshInstance3D" parent="LeftArm"]
+transform = Transform3D(0.5703958, 0.7064258, 0.41905996, -0.82137, 0.49057347, 0.29101387, 0, -0.5101964, 0.86005795, 0.34233937, 0.23773566, -0.24724507)
+cast_shadow = 0
+mesh = SubResource("Cuff_left")
+
+[node name="LeftHand" type="Node3D" parent="LeftArm"]
+position = Vector3(0.36, 0.25, -0.26)
+
+[node name="Palm" type="MeshInstance3D" parent="LeftArm/LeftHand"]
+position = Vector3(0, -0.03, -0.006)
+cast_shadow = 0
+mesh = SubResource("Palm_left")
+
+[node name="Thumb" type="MeshInstance3D" parent="LeftArm/LeftHand"]
+position = Vector3(0.012, 0.03, 0.04)
+rotation_degrees = Vector3(-28, 8, 18)
+cast_shadow = 0
+mesh = SubResource("Thumb_left")
+
+[node name="HandPlate" type="MeshInstance3D" parent="LeftArm/LeftHand"]
+position = Vector3(0, 0.02, -0.004)
+cast_shadow = 0
+mesh = SubResource("HandPlate")
+
+[node name="PlateStripe" type="MeshInstance3D" parent="LeftArm/LeftHand"]
+position = Vector3(0, 0.032, -0.02)
+cast_shadow = 0
+mesh = SubResource("PlateStripe")
+
+[node name="Knuckle" type="MeshInstance3D" parent="LeftArm/LeftHand"]
+position = Vector3(0.025, 0.022, 0.066)
+cast_shadow = 0
+mesh = SubResource("Knuckle")
+
+[node name="FingerA" type="MeshInstance3D" parent="LeftArm/LeftHand"]
+position = Vector3(-0.033, 0.012, -0.044)
+rotation_degrees = Vector3(0, 0, -8)
+cast_shadow = 0
+mesh = SubResource("Finger_left")
+
+[node name="FingerB" type="MeshInstance3D" parent="LeftArm/LeftHand"]
+position = Vector3(-0.033, 0.012, -0.015)
+rotation_degrees = Vector3(0, 0, -8)
+cast_shadow = 0
+mesh = SubResource("Finger_left")
+
+[node name="FingerC" type="MeshInstance3D" parent="LeftArm/LeftHand"]
+position = Vector3(-0.033, 0.012, 0.014)
+rotation_degrees = Vector3(0, 0, -8)
+cast_shadow = 0
+mesh = SubResource("Finger_left")
+
+
+[node name="NearFingerA" type="MeshInstance3D" parent="LeftArm/LeftHand"]
+position = Vector3(0.033, 0.012, -0.035)
+rotation_degrees = Vector3(0, 0, -8)
+cast_shadow = 0
+mesh = SubResource("Finger_left")
+
+[node name="NearFingerB" type="MeshInstance3D" parent="LeftArm/LeftHand"]
+position = Vector3(0.033, 0.012, -0.005)
+rotation_degrees = Vector3(0, 0, -8)
+cast_shadow = 0
+mesh = SubResource("Finger_left")
+
+[node name="NearFingerC" type="MeshInstance3D" parent="LeftArm/LeftHand"]
+position = Vector3(0.033, 0.012, 0.025)
+rotation_degrees = Vector3(0, 0, -8)
+cast_shadow = 0
+mesh = SubResource("Finger_left")
+
+[node name="FingerD" type="MeshInstance3D" parent="LeftArm/LeftHand"]
+position = Vector3(-0.033, 0.012, 0.044)
+rotation_degrees = Vector3(0, 0, -8)
+cast_shadow = 0
+mesh = SubResource("Finger_left")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries = {
+&"": SubResource("Lib_arms")
+}

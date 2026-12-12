@@ -1,0 +1,17 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://game/combat/pack_prop.gd" id="1_prop"]
+[ext_resource type="PackedScene" path="res://assets/guns/polygonal/props/knive_4.glb" id="2_model"]
+
+[sub_resource type="StandardMaterial3D" id="Steel"]
+albedo_color = Color(0.29, 0.32, 0.38, 1)
+metallic = 0.75
+roughness = 0.34
+
+[node name="KnifeProp" type="Node3D"]
+script = ExtResource("1_prop")
+target_length = 0.4
+material = SubResource("Steel")
+handle_end = 1
+
+[node name="Model" parent="." instance=ExtResource("2_model")]

@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/parts/sight_front.tscn" id="2_visual"]
+
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+[sub_resource type="Resource" id="Mount_bottom_0"]
+script = ExtResource("9_mount")
+id = &"bottom"
+kind = 1
+position = Vector3(0.000000, -0.056000, 0.000000)
+normal = Vector3(0.000000, -1.000000, 0.000000)
+
+[resource]
+script = ExtResource("1_script")
+visual_scene = ExtResource("2_visual")
+authored_fit = true
+overhang_down_m = 0.06
+id = &"sight_front"
+cell_label = "Front"
+display_name = "Front Iron Post"
+part_class = 9
+description = "A protected post between two ears. Pairs with a rear aperture at the same height."
+footprint = Vector2i(1, 1)
+connect_faces = 4
+stat_mods = {
+"spread": -0.06
+}
+mass_kg = 0.05
+poly_budget = 180
+mounts = [SubResource("Mount_bottom_0")]

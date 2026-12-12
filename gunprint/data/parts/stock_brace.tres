@@ -1,0 +1,34 @@
+[gd_resource type="Resource" script_class="PartDef" format=3]
+
+[ext_resource type="Script" path="res://resource_defs/part_def.gd" id="1_q2qwu"]
+[ext_resource type="PackedScene" path="res://scenes/parts/stock_brace.tscn" id="2_visual"]
+
+[ext_resource type="Script" path="res://resource_defs/mount_def.gd" id="9_mount"]
+[sub_resource type="Resource" id="Mount_front_0"]
+script = ExtResource("9_mount")
+id = &"front"
+kind = 4
+position = Vector3(0.050000, -0.000500, 0.001250)
+normal = Vector3(1.000000, 0.000000, 0.000000)
+
+[resource]
+script = ExtResource("1_q2qwu")
+visual_scene = ExtResource("2_visual")
+overhang_forward_m = 0.01
+overhang_up_m = 0.03
+overhang_down_m = 0.03
+authored_fit = true
+id = &"stock_brace"
+cell_label = "Brace"
+display_name = "Wire Brace"
+part_class = 7
+description = "Two rods and a prayer. It works better than it looks."
+footprint = Vector2i(2, 1)
+connect_faces = 2
+stat_mods = {
+"handling": 0.12,
+"recoil": -0.012
+}
+mass_kg = 0.22
+poly_budget = 240
+mounts = [SubResource("Mount_front_0")]

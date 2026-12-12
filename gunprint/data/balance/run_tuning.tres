@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="RunTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resource_defs/run_tuning.gd" id="1_run"]
+
+[resource]
+script = ExtResource("1_run")
+floors_per_run = 6
+floors_per_zone = 2
+start_filament = 14
+start_coins = 0
+heal_base_price = 12
+heal_price_growth = 1.65

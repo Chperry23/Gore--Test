@@ -1,0 +1,12 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/dungeon/dungeon.gd" id="1_dungeon"]
+
+[ext_resource type="Environment" path="res://assets/environment/env_dungeon.tres" id="2_env"]
+
+[node name="Dungeon" type="Node3D"]
+script = ExtResource("1_dungeon")
+
+[node name="Environment" type="WorldEnvironment" parent="."]
+environment = ExtResource("2_env")
+priority = 0

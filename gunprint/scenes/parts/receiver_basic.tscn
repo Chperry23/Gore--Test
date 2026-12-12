@@ -1,0 +1,173 @@
+[gd_scene load_steps=22 format=3]
+
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="Mat_body"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="Mat_dark"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_accent.tres" id="Mat_accent"]
+[ext_resource type="ArrayMesh" path="res://assets/guns/custom/receiver_slide_basic.tres" id="Slide"]
+
+[sub_resource type="BoxMesh" id="Lower"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.095, 0.024, 0.032)
+
+[sub_resource type="BoxMesh" id="MagWell"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.04, 0.02, 0.04)
+
+[sub_resource type="BoxMesh" id="Rail"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.12, 0.005, 0.022)
+
+[sub_resource type="BoxMesh" id="Tooth"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.005, 0.004, 0.022)
+
+[sub_resource type="CylinderMesh" id="Socket"]
+material = ExtResource("Mat_dark")
+top_radius = 0.0175
+bottom_radius = 0.0175
+height = 0.014
+radial_segments = 16
+rings = 1
+
+[sub_resource type="BoxMesh" id="RearMount"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.021, 0.026, 0.03)
+[sub_resource type="BoxMesh" id="EjectionPort"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.03, 0.014, 0.003)
+
+[sub_resource type="BoxMesh" id="DustCover"]
+material = ExtResource("Mat_body")
+size = Vector3(0.032, 0.016, 0.002)
+
+[sub_resource type="CylinderMesh" id="ForwardAssist"]
+material = ExtResource("Mat_dark")
+top_radius = 0.006
+bottom_radius = 0.006
+height = 0.01
+radial_segments = 12
+rings = 1
+
+[sub_resource type="BoxMesh" id="BoltCatch"]
+material = ExtResource("Mat_body")
+size = Vector3(0.008, 0.012, 0.005)
+
+[sub_resource type="BoxMesh" id="MagRelease"]
+material = ExtResource("Mat_accent")
+size = Vector3(0.006, 0.006, 0.005)
+
+[sub_resource type="CylinderMesh" id="Safety"]
+material = ExtResource("Mat_accent")
+top_radius = 0.0055
+bottom_radius = 0.0055
+height = 0.008
+radial_segments = 12
+rings = 1
+
+[sub_resource type="BoxMesh" id="SafetyLever"]
+material = ExtResource("Mat_accent")
+size = Vector3(0.01, 0.003, 0.002)
+
+[sub_resource type="CylinderMesh" id="Pin"]
+material = ExtResource("Mat_dark")
+top_radius = 0.004
+bottom_radius = 0.004
+height = 0.004
+radial_segments = 10
+rings = 1
+
+[sub_resource type="BoxMesh" id="Grip"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.022, 0.046, 0.029)
+
+[sub_resource type="BoxMesh" id="GripPanel"]
+material = ExtResource("Mat_body")
+size = Vector3(0.012, 0.026, 0.002)
+
+[node name="receiver_basic" type="Node3D"]
+
+[node name="Upper" type="MeshInstance3D" parent="."]
+position = Vector3(0.004, -0.005, 0)
+mesh = ExtResource("Slide")
+
+[node name="Lower" type="MeshInstance3D" parent="."]
+position = Vector3(-0.01, -0.038, 0)
+mesh = SubResource("Lower")
+
+[node name="MagWell" type="MeshInstance3D" parent="."]
+position = Vector3(0.018, -0.04, 0)
+mesh = SubResource("MagWell")
+
+[node name="TopRail" type="MeshInstance3D" parent="."]
+position = Vector3(0.004, 0.0175, 0)
+mesh = SubResource("Rail")
+
+[node name="ToothA" type="MeshInstance3D" parent="."]
+position = Vector3(-0.008, 0.021, 0)
+mesh = SubResource("Tooth")
+
+[node name="ToothB" type="MeshInstance3D" parent="."]
+position = Vector3(0.004, 0.021, 0)
+mesh = SubResource("Tooth")
+
+[node name="ToothC" type="MeshInstance3D" parent="."]
+position = Vector3(0.016, 0.021, 0)
+mesh = SubResource("Tooth")
+
+[node name="BarrelSocket" type="MeshInstance3D" parent="."]
+position = Vector3(0.070, -0.025, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("Socket")
+
+[node name="StockMount" type="MeshInstance3D" parent="."]
+position = Vector3(-0.064, -0.005, 0)
+mesh = SubResource("RearMount")
+[node name="EjectionPort" type="MeshInstance3D" parent="."]
+position = Vector3(0.028, 0.002, 0.0195)
+mesh = SubResource("EjectionPort")
+
+[node name="DustCover" type="MeshInstance3D" parent="."]
+position = Vector3(0.028, 0.002, 0.0215)
+mesh = SubResource("DustCover")
+
+[node name="ForwardAssist" type="MeshInstance3D" parent="."]
+position = Vector3(-0.026, 0.012, 0.02)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("ForwardAssist")
+
+[node name="BoltCatch" type="MeshInstance3D" parent="."]
+position = Vector3(-0.014, -0.014, 0.019)
+mesh = SubResource("BoltCatch")
+
+[node name="MagRelease" type="MeshInstance3D" parent="."]
+position = Vector3(0.006, -0.036, 0.019)
+mesh = SubResource("MagRelease")
+
+[node name="Safety" type="MeshInstance3D" parent="."]
+position = Vector3(-0.028, -0.02, 0.018)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Safety")
+
+[node name="SafetyLever" type="MeshInstance3D" parent="."]
+position = Vector3(-0.034, -0.02, 0.022)
+mesh = SubResource("SafetyLever")
+
+[node name="TakedownRear" type="MeshInstance3D" parent="."]
+position = Vector3(-0.046, -0.016, 0.0185)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Pin")
+
+[node name="TakedownFront" type="MeshInstance3D" parent="."]
+position = Vector3(0.036, -0.016, 0.0185)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Pin")
+
+[node name="Grip" type="MeshInstance3D" parent="."]
+position = Vector3(-0.046, -0.026, 0)
+rotation_degrees = Vector3(0, 0, -18)
+mesh = SubResource("Grip")
+
+[node name="GripPanel" type="MeshInstance3D" parent="."]
+position = Vector3(-0.046, -0.026, 0.0165)
+rotation_degrees = Vector3(0, 0, -18)
+mesh = SubResource("GripPanel")

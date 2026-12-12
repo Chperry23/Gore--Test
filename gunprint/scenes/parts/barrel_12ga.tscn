@@ -1,0 +1,74 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Material" path="res://assets/materials/gun_mat_body.tres" id="Mat_body"]
+[ext_resource type="Material" path="res://assets/materials/gun_mat_dark.tres" id="Mat_dark"]
+
+[sub_resource type="CylinderMesh" id="JointCollar"]
+material = ExtResource("Mat_dark")
+top_radius = 0.019
+bottom_radius = 0.019
+height = 0.02
+radial_segments = 16
+rings = 1
+
+[sub_resource type="BoxMesh" id="Chamber"]
+material = ExtResource("Mat_body")
+size = Vector3(0.034, 0.03, 0.032)
+
+[sub_resource type="CylinderMesh" id="BarrelNut"]
+material = ExtResource("Mat_dark")
+top_radius = 0.0205
+bottom_radius = 0.0205
+height = 0.009
+radial_segments = 16
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Tube"]
+material = ExtResource("Mat_body")
+top_radius = 0.012
+bottom_radius = 0.012
+height = 0.086
+radial_segments = 16
+rings = 1
+
+[sub_resource type="BoxMesh" id="HeatShield"]
+material = ExtResource("Mat_dark")
+size = Vector3(0.03, 0.031, 0.031)
+
+[sub_resource type="CylinderMesh" id="MuzzleRing"]
+material = ExtResource("Mat_dark")
+top_radius = 0.014
+bottom_radius = 0.014
+height = 0.009
+radial_segments = 16
+rings = 1
+
+[node name="barrel_12ga" type="Node3D"]
+
+[node name="JointCollar" type="MeshInstance3D" parent="."]
+position = Vector3(-0.065, 0.002, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("JointCollar")
+
+[node name="Chamber" type="MeshInstance3D" parent="."]
+position = Vector3(-0.042, 0.002, 0)
+mesh = SubResource("Chamber")
+
+[node name="BarrelNut" type="MeshInstance3D" parent="."]
+position = Vector3(-0.022, 0.002, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("BarrelNut")
+
+[node name="Tube" type="MeshInstance3D" parent="."]
+position = Vector3(0.014, 0.002, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("Tube")
+
+[node name="HeatShield" type="MeshInstance3D" parent="."]
+position = Vector3(0.036, 0.002, 0)
+mesh = SubResource("HeatShield")
+
+[node name="MuzzleRing" type="MeshInstance3D" parent="."]
+position = Vector3(0.064, 0.002, 0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("MuzzleRing")
