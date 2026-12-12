@@ -78,3 +78,11 @@ It is its own Godot 4.7 project: open `gunprint/project.godot`, not the root one
   `levels/elemental_keys/elemental_keys.tscn` and press F6.
 - Command line: `godot --path gunprint -- --elemental`.
 - Headless check: `godot --headless --path gunprint res://tools/elemental_probe.tscn`.
+
+## systems/creature_gore — Sump07 in the gore lab
+
+The creature gore model (the one ported into Gunprint) now lives here too, and
+Sump07 stands in the visceral lab to the left of the guards. His suit tears
+first, the muscle under it tears narrower, then bone shows; arms and legs come
+off at the joint; a grenade or point-blank shotgun can burst him. Every lab
+weapon hits him. R resets him with the rest of the lab.

@@ -29,6 +29,8 @@ const GUARD_RIFLE := preload("res://systems/procedural_gore/assets/gun/rifle.glb
 var targets: Array[VisceralCharacter] = []
 var primary_target: VisceralCharacter
 var skeleton_gore: Node3D
+## Sump07 on the creature gore model (systems/creature_gore).
+var sump: SumpGoreTarget
 
 var _hit_marker_t: float = 0.0
 var _events: Array[String] = []
@@ -151,6 +153,8 @@ func reset_lab() -> void:
 			t.reset_character()
 	if skeleton_gore != null and is_instance_valid(skeleton_gore):
 		skeleton_gore.call("reset_body")
+	if sump != null and is_instance_valid(sump):
+		sump.reset_character()
 	_events.clear()
 	if event_feed_label != null:
 		event_feed_label.text = ""
@@ -234,6 +238,13 @@ func _spawn_targets() -> void:
 	gore.blood_system = blood_system
 	add_child(gore)
 	skeleton_gore = gore
+
+	# Target 06: Sump07, layered suit / muscle / bone, limbs come off at the joint.
+	sump = SumpGoreTarget.new()
+	sump.name = "Sump07"
+	sump.position = Vector3(-4.4, 0.0, 0.8)
+	sump.rotation.y = 0.35
+	add_child(sump)
 
 	if health_bar != null:
 		health_bar.max_value = t1.max_health

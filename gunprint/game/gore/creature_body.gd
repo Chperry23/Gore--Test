@@ -406,8 +406,8 @@ func sever(bone: int, dir: Vector3, force := 1.0) -> void:
 	# Stump on the parent bone, pointing outward, with an arterial jet.
 	if parent_bone >= 0:
 		var attach := BoneAttachment3D.new()
-		attach.bone_idx = parent_bone
 		_skeleton.add_child(attach)
+		attach.bone_idx = parent_bone
 		var stump := _cap_node(radius, out)
 		attach.add_child(stump)
 		stump.global_transform = Transform3D(_frame(out), joint)
@@ -617,8 +617,8 @@ func _ensure_anatomy() -> void:
 			torso = b
 	_anatomy = CreatureAnatomy.build(profile.anatomy, aabb.size * 0.5, blood_color, blood_glow)
 	var attach := BoneAttachment3D.new()
-	attach.bone_idx = torso
 	_skeleton.add_child(attach)
+	attach.bone_idx = torso
 	attach.add_child(_anatomy)
 	_anatomy.global_transform = Transform3D(_enemy.global_basis.orthonormalized(), _enemy.to_global(aabb.get_center()))
 
